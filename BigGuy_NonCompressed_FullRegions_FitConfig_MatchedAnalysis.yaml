@@ -1,0 +1,338 @@
+#test fit config
+fitname: "BigGuy_NonCompressed_FullRegions"
+asimov: True
+datadriven: True
+rateparam_railguard:
+  enabled: true
+  min: 1.0e-6
+  max: 10000.0
+  floor_zero_init: true
+
+#main fit
+#naming convention: Ch#[CR/SR]IDBin where Bin = xy coord in MsRs plane
+shape_transfer_fit:
+  bin_association:
+    Ch1CRGeLep1:
+      - "Ch1CRGeLep100"
+      - "Ch1CRGeLep110"
+      - "Ch1CRGeLep101"
+      - "Ch1CRGeLep111"
+    Ch2SRGeLep1:
+      - "Ch2CRGeLep100"
+      - "Ch2SRGeLep110"
+      - "Ch2SRGeLep101"
+      - "Ch2SRGeLep111"
+    Ch3CRGeHad1:
+      - "Ch3CRGeHad100"
+      - "Ch3CRGeHad110"
+      - "Ch3CRGeHad101"
+      - "Ch3CRGeHad111"
+      - "Ch3CRGeHad121"
+    Ch4SRGeHad1:
+      - "Ch4CRGeHad100"
+      - "Ch4SRGeHad110"
+      - "Ch4SRGeHad101"
+      - "Ch4SRGeHad111"
+      - "Ch4SRGeHad121"
+    Ch9CReq1PhoMedIsoPromptBin:
+      - "Ch9CReq1PhoMedIsoPromptBin00"
+      - "Ch9CReq1PhoMedIsoPromptBin01"
+      - "Ch9CReq1PhoMedIsoPromptBin10"
+      - "Ch9CReq1PhoMedIsoPromptBin11"
+      - "Ch9CReq1PhoMedIsoPromptBin02"
+      - "Ch9CReq1PhoMedIsoPromptBin12"
+    Ch10SReq1PhoTightIsoPromptBin:
+      - "Ch10CReq1PhoTightIsoPromptBin00"
+      - "Ch10SReq1PhoTightIsoPromptBin01"
+      - "Ch10SReq1PhoTightIsoPromptBin10"
+      - "Ch10SReq1PhoTightIsoPromptBin11"
+      - "Ch10SReq1PhoTightIsoPromptBin02"
+      - "Ch10SReq1PhoTightIsoPromptBin12"
+    Ch11CReq2PhoMedIsoPromptBin:
+      - "Ch11CReq2PhoMedIsoPromptBin00"
+      - "Ch11CReq2PhoMedIsoPromptBin01"
+      - "Ch11CReq2PhoMedIsoPromptBin10"
+      - "Ch11CReq2PhoMedIsoPromptBin11"
+    Ch12SReq2PhoTightIsoPromptBin:
+      - "Ch12CReq2PhoTightIsoPromptBin00"
+      - "Ch12SReq2PhoTightIsoPromptBin01"
+      - "Ch12SReq2PhoTightIsoPromptBin10"
+      - "Ch12SReq2PhoTightIsoPromptBin11"
+    Ch13CRgeq1SVLowDxygeq1PhoNotBHLate:
+      - "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate00"
+      - "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate01"
+    Ch14SRgeq1SVHighDxygeq1PhoNotBHLate:
+      - "Ch14CRgeq1SVHighDxygeq1PhoNotBHLate00"
+      - "Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01"
+  channel_association:
+    Ch1CRGeLep1:
+      - "Ch2SRGeLep1"
+    Ch3CRGeHad1:
+      - "Ch4SRGeHad1"
+    Ch9CReq1PhoMedIsoPromptBin:
+      - "Ch10SReq1PhoTightIsoPromptBin"
+    Ch11CReq2PhoMedIsoPromptBin:
+      - "Ch12SReq2PhoTightIsoPromptBin"
+    Ch13CRgeq1SVLowDxygeq1PhoNotBHLate:
+      - "Ch14SRgeq1SVHighDxygeq1PhoNotBHLate"
+#main fit
+#ABCD - SR bin (A) maps to [B, C, D]
+#grid convention
+#not bh    D | A
+#        ---------
+#bh        C | B
+#      early -> late
+# such that A*D = C*B -> A = C*B/D
+ABCD_fit:
+  bin_association:
+    Ch5CRgeq1PhoBHEarlyBin:
+      - "Ch5CRgeq1PhoBHEarlyBin00"
+      - "Ch5CRgeq1PhoBHEarlyBin10"
+      - "Ch5CRgeq1PhoBHEarlyBin01"
+      - "Ch5CRgeq1PhoBHEarlyBin11"
+    Ch6CRgeq1PhoBHLateBin:
+      - "Ch6CRgeq1PhoBHLateBin00"
+      - "Ch6CRgeq1PhoBHLateBin10"
+      - "Ch6CRgeq1PhoBHLateBin01"
+      - "Ch6CRgeq1PhoBHLateBin11"
+    Ch7CRgeq1PhoNotBHEarlyBin:
+      - "Ch7CRgeq1PhoNotBHEarlyBin00"
+      - "Ch7CRgeq1PhoNotBHEarlyBin10"
+      - "Ch7CRgeq1PhoNotBHEarlyBin01"
+      - "Ch7CRgeq1PhoNotBHEarlyBin11"
+    Ch8SRgeq1PhoNotBHLateBin:
+      - "Ch8SRgeq1PhoNotBHLateBin00"
+      - "Ch8SRgeq1PhoNotBHLateBin10"
+      - "Ch8SRgeq1PhoNotBHLateBin01"
+      - "Ch8SRgeq1PhoNotBHLateBin11"
+    Ch15CRgeq1PhoMedIsoEarly:
+      - "Ch15CRgeq1PhoMedIsoEarly00"
+      - "Ch15CRgeq1PhoMedIsoEarly10"
+      - "Ch15CRgeq1PhoMedIsoEarly01"
+      - "Ch15CRgeq1PhoMedIsoEarly11"
+    Ch16CRgeq1PhoMedIsoLate:
+      - "Ch16CRgeq1PhoMedIsoLate00"
+      - "Ch16CRgeq1PhoMedIsoLate10"
+      - "Ch16CRgeq1PhoMedIsoLate01"
+      - "Ch16CRgeq1PhoMedIsoLate11"
+    Ch17CRgeq1PhoTightIsoEarly:
+      - "Ch17CRgeq1PhoTightIsoEarly00"
+      - "Ch17CRgeq1PhoTightIsoEarly10"
+      - "Ch17CRgeq1PhoTightIsoEarly01"
+      - "Ch17CRgeq1PhoTightIsoEarly11"
+  channel_association:
+    Ch8SRgeq1PhoNotBHLateBin:
+      bkgbh:
+        - "Ch6CRgeq1PhoBHLateBin"
+        - "Ch5CRgeq1PhoBHEarlyBin"
+        - "Ch7CRgeq1PhoNotBHEarlyBin"
+      bkgprompt:
+        - "Ch16CRgeq1PhoMedIsoLate"
+        - "Ch15CRgeq1PhoMedIsoEarly"
+        - "Ch17CRgeq1PhoTightIsoEarly"
+  #can add channel associations for stacked ABCD fits
+#extra systematics
+systematics:
+  #pin CR channels
+  sys1:
+      type: "lnN"
+      name: "lnN_Ch1Ch2geLep1Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch1CRGeLep100"
+        - "Ch2CRGeLep100"
+  sys2:
+      type: "lnN"
+      name: "lnN_Ch1Ch2geLep1Shape01"
+      init_val: 1.05
+      bins:
+        - "Ch1CRGeLep101"
+        - "Ch2SRGeLep101"
+  sys3:
+      type: "lnN"
+      name: "lnN_Ch1Ch2geLep1Shape10"
+      init_val: 1.05
+      bins:
+        - "Ch1CRGeLep110"
+        - "Ch2SRGeLep110"
+  sys4:
+      type: "lnN"
+      name: "lnN_Ch1Ch2geLep1Shape11"
+      init_val: 1.05
+      bins:
+        - "Ch1CRGeLep111"
+        - "Ch2SRGeLep111"
+  sys5:
+      type: "lnN"
+      name: "lnN_Ch1geLep1Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch1CRGeLep100"
+  sys6:
+      type: "lnN"
+      name: "lnN_Ch3Ch4geHad1Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad100"
+        - "Ch4CRGeHad100"
+  sys7:
+      type: "lnN"
+      name: "lnN_Ch3Ch4geHad1Shape01"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad101"
+        - "Ch4SRGeHad101"
+  sys8:
+      type: "lnN"
+      name: "lnN_Ch3Ch4geHad1Shape10"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad110"
+        - "Ch4SRGeHad110"
+  sys9:
+      type: "lnN"
+      name: "lnN_Ch3Ch4geHad1Shape11"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad111"
+        - "Ch4SRGeHad111"
+  sys10:
+      type: "lnN"
+      name: "lnN_Ch3Ch4geHad1Shape21"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad121"
+        - "Ch4SRGeHad121"
+  sys11:
+      type: "lnN"
+      name: "lnN_Ch3geHad1Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch3CRGeHad100"
+          #sys12:
+          #  type: "lnN"
+          #  name: "scale_Ch5CRgeq1PhoBHEarlyBin00"
+          #  init_val: 1.05
+          #  bins:
+          #    - "Ch5CRgeq1PhoBHEarlyBin00"
+          #sys13:
+          #  type: "lnN"
+          #  name: "scale_Ch6CRgeq1PhoBHLateBin00"
+          #  init_val: 1.05
+          #  bins:
+          #    - "Ch6CRgeq1PhoBHLateBin00"
+          #sys14:
+          #  type: "lnN"
+          #  name: "scale_Ch7CRgeq1PhoNotBHEarlyBin00"
+          #  init_val: 1.05
+          #  bins:
+          #    - "Ch7CRgeq1PhoNotBHEarlyBin00"
+  sys15:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape00"
+      init_val: 1.05
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin00"
+          - "Ch10CReq1PhoTightIsoPromptBin00"
+  sys16:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape01"
+      init_val: 1.1
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin01"
+          - "Ch10SReq1PhoTightIsoPromptBin01"
+  sys17:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape02"
+      init_val: 1.1
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin02"
+          - "Ch10SReq1PhoTightIsoPromptBin02"
+  sys18:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape10"
+      init_val: 1.1
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin10"
+          - "Ch10SReq1PhoTightIsoPromptBin10"
+  sys19:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape11"
+      init_val: 1.15 
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin11"
+          - "Ch10SReq1PhoTightIsoPromptBin11"
+  sys20:
+      type: "lnN"
+      name: "lnN_Ch9Ch10eq1Shape12"
+      init_val: 1.15 
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin12"
+          - "Ch10SReq1PhoTightIsoPromptBin12"
+  sys21:
+      type: "lnN"
+      name: "lnN_Ch9eq1Shape00"
+      init_val: 1.1 
+      bins:
+          - "Ch9CReq1PhoMedIsoPromptBin00"
+  sys22:
+      type: "lnN"
+      name: "lnN_Ch11Ch12eq2Shape00"
+      init_val: 1.1 
+      bins:
+          - "Ch11CReq2PhoMedIsoPromptBin00"
+          - "Ch12CReq2PhoTightIsoPromptBin00"
+  sys23:
+      type: "lnN"
+      name: "lnN_Ch11Ch12eq2Shape01"
+      init_val: 1.1 
+      bins:
+          - "Ch11CReq2PhoMedIsoPromptBin01"
+          - "Ch12SReq2PhoTightIsoPromptBin01"
+  sys24:
+      type: "lnN"
+      name: "lnN_Ch11Ch12eq2Shape10"
+      init_val: 1.1 
+      bins:
+          - "Ch11CReq2PhoMedIsoPromptBin10"
+          - "Ch12SReq2PhoTightIsoPromptBin10"
+  sys25:
+      type: "lnN"
+      name: "lnN_Ch11Ch12eq2Shape11"
+      init_val: 1.05
+      bins:
+          - "Ch11CReq2PhoMedIsoPromptBin11"
+          - "Ch12SReq2PhoTightIsoPromptBin11"
+  # sys26 orginal specified name: "lnN_Ch12eq2Shape00" this breaks pattern changed to name: "lnN_Ch11eq2Shape00"
+  sys26:
+      type: "lnN"
+      name: "lnN_Ch11eq2Shape00"
+      init_val: 1.1 
+      bins:
+          - "Ch11CReq2PhoMedIsoPromptBin00"
+  sys28:
+      type: "lnN"
+      name: "lnN_Ch13Ch14geLep1Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate00"
+        - "Ch14CRgeq1SVHighDxygeq1PhoNotBHLate00"
+  sys29:
+      type: "lnN"
+      name: "lnN_Ch13Ch14geLep1Shape01"
+      init_val: 1.05
+      bins:
+        - "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate01"
+        - "Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01"
+  sys32:
+      type: "lnN"
+      name: "lnN_Ch13Shape00"
+      init_val: 1.05
+      bins:
+        - "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate00"
+  sys27:
+      type: "lnN"
+      name: "lnN_SignalSyst"
+      init_val: 1.1 
+      procs:
+          - "sig"

@@ -1,5 +1,5 @@
 *.o
 myprogram
 *.x
-datacards*
-*.json
+_____datacards*
+_____*.json
