@@ -50,9 +50,27 @@ Also clone this into the CMSSW src
 
 When everything is cloned and scram b'd go into the LLPCombine directory
 
-to make BFI step do `make` to make the BF step do `make cmssw`
+to make the BFI executables do `make`; this builds `BFI.x` for AdjAmp and
+`BFI_v54.x` from the preserved v54 SampleTool. To make the BF step do `make cmssw`.
 
-the binaries to run are then just `BFI.x` and `BF.x`
+The fit-card binary is `BF.x`.
+
+### Combined Run 2 + Run 3 workflows
+
+`runLLPWorkflow.py` keeps the v54 and AdjAmp products separate:
+
+```bash
+python3 runLLPWorkflow.py -FullCombo --dry-run
+python3 runLLPWorkflow.py -ValidateCombo --dry-run
+python3 runLLPWorkflow.py -FullComboAdjAmp --dry-run
+python3 runLLPWorkflow.py -ValidateComboAdjAmp --dry-run
+```
+
+`-FullCombo` and `-ValidateCombo` use `BFI_v54.x` and the existing v54 configs.
+The AdjAmp flags use `BFI.x` and `config_master/adjamp/` configs, with separate
+`vAdjAmp_AllYears` JSON, datacard, and limit names. Both sets use the same
+`BF.x`, FitDiagnostics, and limit tools. Fast1 samples remain under separate
+`gogoGZFAST*` SampleTool keys and are not selected by these workflows.
 
 ### Workflow TLDR;
 - main.cpp is where BFI's are set up

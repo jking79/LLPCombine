@@ -33,7 +33,9 @@ CMSSWOBJS = $(patsubst $(SRC_DIR)/%.cpp,$(OBJS_DIR)/%.o,$(CMSSW_CPP_SRCS))
 
 # Define the executable name
 TARGET = $(BIN_DIR)/BFI.x
+V54TARGET = $(BIN_DIR)/BFI_v54.x
 CMSSWTARGET = $(BIN_DIR)/BF.x
+V54OBJS = $(filter-out $(OBJS_DIR)/SampleTool.o,$(OBJS)) $(OBJS_DIR)/SampleTool_v54.o
 
 # Define source files
 #SRCS = main.cpp SampleTool.cpp BuildFitInput.cpp BuildFitTools.h JSONFactory.cpp
@@ -45,7 +47,7 @@ CMSSWTARGET = $(BIN_DIR)/BF.x
 
 
 # Default target: build the executable
-all: $(TARGET)
+all: $(TARGET) $(V54TARGET)
 cmssw: $(CMSSWTARGET)
 
 # Create object directory if it doesn't exist
@@ -55,6 +57,9 @@ $(OBJS_DIR):
 # Rule to build the executable from object files
 $(TARGET): $(OBJS_DIR) $(OBJS)
 	$(CXX) $(OBJS) -o $@ $(LDFLAGS)
+
+$(V54TARGET): $(OBJS_DIR) $(V54OBJS)
+	$(CXX) $(V54OBJS) -o $@ $(LDFLAGS)
 
 $(CMSSWTARGET): $(OBJS_DIR) $(CMSSWOBJS) 
 	$(CXX) $(CMSSWOBJS) $(LDFLAGS) $(LIBPATH) $(LIBS) -o $@
@@ -66,4 +71,4 @@ $(OBJS_DIR)/%.o: $(SRC_DIR)/%.cpp $(wildcard $(INC_DIR)/*.h)
 
 # Clean target: remove generated files, this deleted my headers!
 clean:
-	rm ./obj/*.o BFI.x BF.x
+	rm ./obj/*.o BFI.x BFI_v54.x BF.x

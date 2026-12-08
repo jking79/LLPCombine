@@ -2,12 +2,14 @@
 """Run the combined Run2+Run3 BFI/BF workflow for BigGuy and LittleGuy.
 
 Examples (from the LLPCombine directory on LPC):
-    python3 runLLPWorkflow.py -FullCombo
-    python3 runLLPWorkflow.py -ValidateCombo
+    python3 runLLPWorkflow.py -FullCombo                 # v54 inputs
+    python3 runLLPWorkflow.py -ValidateCombo             # v54 inputs
+    python3 runLLPWorkflow.py -FullComboAdjAmp           # adjAmp inputs
+    python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
 
-FullCombo runs BFI, BF, FitDiagnostics for every gogoGZ signal point, and
-RunAndCollectLimits for both analyses. ValidateCombo runs BFI, BF, and
-FitDiagnostics for every signal point, without collecting limits.
+FullCombo runs v54 BFI, BF, FitDiagnostics for every gogoGZ signal point, and
+RunAndCollectLimits for both analyses. ValidateCombo runs the v54 validation
+chain. The AdjAmp variants use separate configs, outputs, and the adjAmp BFI.
 """
 
 from __future__ import annotations
@@ -35,7 +37,16 @@ class Analysis:
     fit_config: str
 
 
-ANALYSES = {
+@dataclass(frozen=True)
+class Workflow:
+    key: str
+    kind: str
+    skim_version: str
+    bfi_binary: str
+    analyses: tuple[Analysis, ...]
+
+
+V54_ANALYSES = {
     "full": (
         Analysis(
             "BigGuy",
@@ -60,6 +71,40 @@ ANALYSES = {
             "config_master/LittleGuy_Compressed_Validation_FitConfig.yaml",
         ),
     ),
+}
+
+ADJAMP_ANALYSES = {
+    "full": (
+        Analysis(
+            "BigGuy",
+            "config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
+            "config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
+        ),
+        Analysis(
+            "LittleGuy",
+            "config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
+            "config_master/adjamp/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
+        ),
+    ),
+    "validation": (
+        Analysis(
+            "BigGuy",
+            "config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+            "config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+        ),
+        Analysis(
+            "LittleGuy",
+            "config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+            "config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml",
+        ),
+    ),
+}
+
+WORKFLOWS = {
+    "full_v54": Workflow("full_v54", "full", "v54", "BFI_v54.x", V54_ANALYSES["full"]),
+    "validation_v54": Workflow("validation_v54", "validation", "v54", "BFI_v54.x", V54_ANALYSES["validation"]),
+    "full_adjamp": Workflow("full_adjamp", "full", "AdjAmp", "BFI.x", ADJAMP_ANALYSES["full"]),
+    "validation_adjamp": Workflow("validation_adjamp", "validation", "AdjAmp", "BFI.x", ADJAMP_ANALYSES["validation"]),
 }
 
 
@@ -108,9 +153,9 @@ def signal_card_dirs(root: Path) -> list[Path]:
     )
 
 
-def check_tools(mode: str) -> None:
-    required = [ROOT / "BFI.x", ROOT / "BF.x", ROOT / "runFitDiagnostics.py"]
-    if mode == "full":
+def check_tools(workflow: Workflow) -> None:
+    required = [ROOT / workflow.bfi_binary, ROOT / "BF.x", ROOT / "runFitDiagnostics.py"]
+    if workflow.kind == "full":
         required.append(ROOT / "macro" / "RunAndCollectLimits.py")
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
     if missing:
@@ -119,7 +164,7 @@ def check_tools(mode: str) -> None:
     for command in ("combine",):
         if shutil.which(command) is None:
             raise WorkflowError(f"{command!r} is not on PATH. Load the LLPCombine/Combine environment first.")
-    if mode == "full" and shutil.which("combineTool.py") is None:
+    if workflow.kind == "full" and shutil.which("combineTool.py") is None:
         raise WorkflowError("'combineTool.py' is not on PATH. Load the Combine environment first.")
 
 
@@ -130,13 +175,13 @@ def check_configs(analyses: Iterable[Analysis]) -> None:
                 raise WorkflowError(f"Missing config: {relative}")
 
 
-def conflicts(mode: str, analyses: Iterable[Analysis]) -> list[Path]:
+def conflicts(workflow: Workflow) -> list[Path]:
     found: list[Path] = []
-    for analysis in analyses:
+    for analysis in workflow.analyses:
         for path in (output_json_path(analysis), card_root(analysis)):
             if path.exists():
                 found.append(path)
-        if mode == "full" and limits_json(analysis).exists():
+        if workflow.kind == "full" and limits_json(analysis).exists():
             found.append(limits_json(analysis))
     return found
 
@@ -193,14 +238,14 @@ def validate_limits(analysis: Analysis, points: list[Path]) -> None:
         )
 
 
-def run_analysis(analysis: Analysis, mode: str, log_dir: Path, force: bool) -> None:
-    print(f"\n=== {analysis.label} ({mode}) ===")
+def run_analysis(analysis: Analysis, workflow: Workflow, log_dir: Path, force: bool) -> None:
+    print(f"\n=== {analysis.label} ({workflow.skim_version}, {workflow.kind}) ===")
     json_path = output_json_path(analysis)
     fit_root = card_root(analysis)
 
     run_logged(
         f"{analysis.label} BFI",
-        [str(ROOT / "BFI.x"), "--verbosity", "2", analysis.analysis_config],
+        [str(ROOT / workflow.bfi_binary), "--verbosity", "2", analysis.analysis_config],
         log_dir / f"{analysis.label}_BFI.log",
     )
     if not json_path.is_file():
@@ -226,7 +271,7 @@ def run_analysis(analysis: Analysis, mode: str, log_dir: Path, force: bool) -> N
     )
     validate_fit_diagnostics(fit_root, points)
 
-    if mode == "full":
+    if workflow.kind == "full":
         run_logged(
             f"{analysis.label} limits",
             [
@@ -243,12 +288,16 @@ def run_analysis(analysis: Analysis, mode: str, log_dir: Path, force: bool) -> N
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run the combined Run2+Run3 LLPCombine workflow.")
+    parser = argparse.ArgumentParser(description="Run the combined Run2+Run3 LLPCombine workflow for v54 or AdjAmp skims.")
     modes = parser.add_mutually_exclusive_group(required=True)
-    modes.add_argument("-FullCombo", dest="mode", action="store_const", const="full",
-                       help="FullRegions, combined Run2+Run3, with limits")
-    modes.add_argument("-ValidateCombo", dest="mode", action="store_const", const="validation",
-                       help="Validation, combined Run2+Run3, with FitDiagnostics")
+    modes.add_argument("-FullCombo", dest="workflow", action="store_const", const="full_v54",
+                       help="FullRegions, combined Run2+Run3, v54 skims, with limits")
+    modes.add_argument("-ValidateCombo", dest="workflow", action="store_const", const="validation_v54",
+                       help="Validation, combined Run2+Run3, v54 skims, with FitDiagnostics")
+    modes.add_argument("-FullComboAdjAmp", "-FullAdjAmp", dest="workflow", action="store_const", const="full_adjamp",
+                       help="FullRegions, combined Run2+Run3, AdjAmp skims, with limits")
+    modes.add_argument("-ValidateComboAdjAmp", "-ValidateAdjAmp", dest="workflow", action="store_const", const="validation_adjamp",
+                       help="Validation, combined Run2+Run3, AdjAmp skims, with FitDiagnostics")
     parser.add_argument("--dry-run", action="store_true", help="show the selected steps without running them")
     parser.add_argument(
         "--force",
@@ -257,13 +306,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    analyses = ANALYSES[args.mode]
+    workflow = WORKFLOWS[args.workflow]
+    analyses = workflow.analyses
     try:
         check_configs(analyses)
         if not args.dry_run:
-            check_tools(args.mode)
+            check_tools(workflow)
 
-        existing = conflicts(args.mode, analyses)
+        existing = conflicts(workflow)
         if existing and not args.force and not args.dry_run:
             listing = "\n  ".join(str(path.relative_to(ROOT)) for path in existing)
             raise WorkflowError(
@@ -271,10 +321,10 @@ def main() -> int:
             )
 
         run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        log_dir = ROOT / "workflow_logs" / f"{run_stamp}_{args.mode}"
+        log_dir = ROOT / "workflow_logs" / f"{run_stamp}_{workflow.key}"
 
         if args.dry_run:
-            print(f"Mode: {args.mode}; order: BigGuy, then LittleGuy")
+            print(f"Mode: {workflow.kind}; skim set: {workflow.skim_version}; BFI: {workflow.bfi_binary}; order: BigGuy, then LittleGuy")
             if existing:
                 print("Existing paths detected; a real run needs --force:")
                 for path in existing:
@@ -283,11 +333,11 @@ def main() -> int:
                 json_path = output_json_path(analysis)
                 fit_root = card_root(analysis)
                 print(f"\n{analysis.label}:")
-                print(f"  ./BFI.x --verbosity 2 {analysis.analysis_config}")
+                print(f"  ./{workflow.bfi_binary} --verbosity 2 {analysis.analysis_config}")
                 print(f"  output JSON: {json_path.relative_to(ROOT)}")
                 print(f"  ./BF.x --BFI {json_path.relative_to(ROOT)} --config {analysis.fit_config}")
                 print(f"  python3 runFitDiagnostics.py {fit_root.relative_to(ROOT)}")
-                if args.mode == "full":
+                if workflow.kind == "full":
                     print(
                         f"  python3 macro/RunAndCollectLimits.py --directory "
                         f"{fit_root.relative_to(ROOT)}/ --signal {SIGNAL}"
@@ -301,7 +351,7 @@ def main() -> int:
         log_dir.mkdir(parents=True, exist_ok=False)
         print(f"Logs: {log_dir.relative_to(ROOT)}")
         for analysis in analyses:
-            run_analysis(analysis, args.mode, log_dir, args.force)
+            run_analysis(analysis, workflow, log_dir, args.force)
         print("\nWorkflow completed successfully.")
         return 0
     except (WorkflowError, OSError) as exc:

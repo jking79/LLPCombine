@@ -1,0 +1,942 @@
+analysis:
+  name: "BigGuy_NonCompressed_Validation"
+  luminosity: 444.6691074
+  output_json: "BigGuy_NonCompressed_Validation_vAdjAmp_AllYears.json"
+
+samples:
+  signals: ["gogoGZ"]
+  data: ["MET16", "MET17", "MET18", "MET22", "MET23", "MET24", "MET25", "MET26"]
+
+baseline_cuts: &baseline_cuts
+  - "(selCMet > 150)"
+
+Cleaning: &Cleaning
+  - "((Flag_MetFilters == 1) && (rjrPTS[0] < 200) && ((Trigger_PFMET120_PFMHT120_IDTight == 1)||(Trigger_PFMET120_PFMHT120_IDTight_PFHT60 == 1)||(Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight)||(Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight_PFHT60)) && (!Flag_hemVeto))"
+
+kin: &kin
+  - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.15))"
+
+
+
+################################################################################################################################################################################################################################################################################################
+############### SV REGIONS ###############
+################################################################################################################################################################################################################################################################################################
+
+
+#highest priority - leptonic SV
+SVgeLep1_SR: &SVgeLep1_SR
+  - "(passNLepGe1SelectionMidDxySigValSR == 1)"
+
+SVgeLep1_CR: &SVgeLep1_CR
+  - "(passNLepGe1SelectionLowDxySigValCR == 1)"
+
+#second priority - hadronic SV
+SVgeHad1_SR: &SVgeHad1_SR
+  - "(passNHadGe1SelectionMidDxySigValSR == 1)"
+
+SVgeHad1_CR: &SVgeHad1_CR
+  - "(passNHadGe1SelectionLowDxySigValCR == 1)"
+
+
+################################ Ge1Lep Kinematic Bins (2 Ms x 2 Rs = 4 bins) ################################
+
+bLep00: &bLep00
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
+bLep10: &bLep10
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
+bLep01: &bLep01
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.3))"
+bLep11: &bLep11
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.3))"
+
+################################ Ge1Had Kinematic Bins (2 low-Rs + 3 high-Rs = 5 bins) ################################
+
+bHad00: &bHad00
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+bHad10: &bHad10
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+bHad01: &bHad01
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.35))"
+bHad11: &bHad11
+  - "((rjr_Ms[0] >= 2600) && (rjr_Ms[0] < 3000) && (rjr_Rs[0] >= 0.35))"
+bHad21: &bHad21
+  - "((rjr_Ms[0] >= 3000) && (rjr_Rs[0] >= 0.35))"
+
+DelayedBin00: &DelayedBin00
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+DelayedBin10: &DelayedBin10
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+DelayedBin01: &DelayedBin01
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.35))"
+DelayedBin11: &DelayedBin11
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.35))"
+    #DelayedBin00: &DelayedBin00
+    #  - "(rjr_Ms[0] >= 2000)"
+    #  - "(rjr_Rs[0] >= 0.3)"
+
+SVDelayedBin00: &SVDelayedBin00
+  - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
+SVDelayedBin01: &SVDelayedBin01
+  - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.3))"
+
+eq2b00: &eq2b00
+  - "((rjr_Ms[0] >= 2500) && (rjr_Ms[0] < 2700) && (rjr_Rs[0] < 0.3))"
+eq2b10: &eq2b10
+  - "((rjr_Ms[0] >= 2700) && (rjr_Rs[0] < 0.3))"
+eq2b01: &eq2b01
+  - "((rjr_Ms[0] >= 2500) && (rjr_Ms[0] < 2700) && (rjr_Rs[0] >= 0.3))"
+eq2b11: &eq2b11
+  - "((rjr_Ms[0] >= 2700) && (rjr_Rs[0] >= 0.3))"
+
+eq1b00: &eq1b00
+  - "((rjr_Ms[0] >= 2500) && (rjr_Ms[0] < 2700) && (rjr_Rs[0] < 0.35))"
+eq1b10: &eq1b10
+  - "((rjr_Ms[0] >= 2700) && (rjr_Rs[0] < 0.35))"
+eq1b01: &eq1b01
+  - "((rjr_Ms[0] >= 2500) && (rjr_Ms[0] < 2700) && (rjr_Rs[0] >= 0.35) && (rjr_Rs[0] < 0.45))"
+eq1b11: &eq1b11
+  - "((rjr_Ms[0] >= 2700) && (rjr_Rs[0] >= 0.35) && (rjr_Rs[0] < 0.45))"
+eq1b02: &eq1b02
+  - "((rjr_Ms[0] >= 2500) && (rjr_Ms[0] < 2700) && (rjr_Rs[0] >= 0.45))"
+eq1b12: &eq1b12
+  - "((rjr_Ms[0] >= 2700) && (rjr_Rs[0] >= 0.45))"
+
+
+################################################################################################################################################################################################################################################################################################
+############### PHOTON REGIONS ###############
+################################################################################################################################################################################################################################################################################################
+noSV: &noSV
+  - "(passNSVEq0Selection == 1)"
+
+Ch5CRgeq1PhoBHEarly: &Ch5CRgeq1PhoBHEarly
+  - "(passNPhoGe1SelectionEarlyBeamHaloValCR == 1)"
+  #- "(nBaseLinePhotons > 0)"
+  ## >= 1 BH photon early
+  #- "( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] >= 0.917252 && baseLinePhoton_WTimeSig[0] < -2.5) || ( nBaseLinePhotons == 2 && ((baseLinePhoton_beamHaloCNNScore[0] >= 0.917252 && baseLinePhoton_WTimeSig[0] < -2.5) || (baseLinePhoton_beamHaloCNNScore[1] >= 0.917252 && baseLinePhoton_WTimeSig[1] < -2.5)) ) )"
+
+Ch6CRgeq1PhoBHLate: &Ch6CRgeq1PhoBHLate
+  - "(passNPhoGe1SelectionLateBeamHaloValCR == 1)"
+  #- "(nBaseLinePhotons > 0)"
+  ## >= 1 BH photon late
+  #- "(nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] >= 0.917252 && baseLinePhoton_WTimeSig[0] >= 2.5) || ( nBaseLinePhotons == 2 && ((baseLinePhoton_beamHaloCNNScore[0] >= 0.917252 && baseLinePhoton_WTimeSig[0] >= 2.5) || (baseLinePhoton_beamHaloCNNScore[1] >= 0.917252 && baseLinePhoton_WTimeSig[1] >= 2.5)) )"
+
+# ==0 BH photons
+# >= 1 notBH photons
+# >= 1 nonprompt
+Ch7CRgeq1PhoNotBHEarly: &Ch7CRgeq1PhoNotBHEarly
+  - "(passNPhoGe1SelectionEarlyNotBHValCR == 1)"
+  #- "(nBaseLinePhotons > 0)"
+  ## == 0 BH photons
+  #- "(( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252) || (nBaseLinePhotons == 2 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252 && baseLinePhoton_beamHaloCNNScore[1] < 0.917252) ) )"
+  ## >=1 notBH photons early
+  #- "( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] < 0.185 && baseLinePhoton_WTimeSig[0] < -2.5) || ( nBaseLinePhotons == 2 && ((baseLinePhoton_beamHaloCNNScore[0] < 0.185 && baseLinePhoton_WTimeSig[0] < -2.5) || (baseLinePhoton_beamHaloCNNScore[1] < 0.185 && baseLinePhoton_WTimeSig[1] < -2.5)) ) )"
+
+Ch8SRgeq1PhoNotBHLate: &Ch8SRgeq1PhoNotBHLate
+  - "(passNPhoGe1SelectionLateNotBHTightIsoValSR == 1)"
+  #- "(nBaseLinePhotons > 0)"
+  ## == 0 BH photons
+  #- "(( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252) || (nBaseLinePhotons == 2 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252 && baseLinePhoton_beamHaloCNNScore[1] < 0.917252) ) )"
+  ## >=1 notBH photons late
+  #- "( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] < 0.185 && baseLinePhoton_WTimeSig[0] >= 2.5) || ( nBaseLinePhotons == 2 && ((baseLinePhoton_beamHaloCNNScore[0] < 0.185 && baseLinePhoton_WTimeSig[0] >= 2.5) || (baseLinePhoton_beamHaloCNNScore[1] < 0.185 && baseLinePhoton_WTimeSig[1] >= 2.5)) ) )"
+
+CRgeq1PhoMedIsoEarly: &Ch15CRgeq1PhoMedIsoEarly
+  - "(passNPhoGe1SelectionEarlyMedIsoValCR == 1)"
+
+CRgeq1PhoMedIsoLate: &Ch16CRgeq1PhoMedIsoLate
+  - "(passNPhoGe1SelectionLateMedIsoValCR == 1)"
+
+CRgeq1PhoTightIsoEarly: &Ch17CRgeq1PhoTightIsoEarly
+  - "(passNPhoGe1SelectionEarlyTightIsoValCR == 1)"
+
+######################
+####prompt regions####
+######################
+noBHPhotons: &noBHPhotons
+  - "(nblBHPhotons == 0)"
+  #- "(( (nBaseLinePhotons == 1 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252) || (nBaseLinePhotons == 2 && baseLinePhoton_beamHaloCNNScore[0] < 0.917252 && baseLinePhoton_beamHaloCNNScore[1] < 0.917252) ) )"
+
+noNonPromptPhotons: &noNonPromptPhotons
+  - "(nblNonpromptPhotons == 0)"
+  #- "((nBaseLinePhotons == 0) || (nBaseLinePhotons == 1 && (baseLinePhoton_WTimeSig[0] < 2.5 && baseLinePhoton_WTimeSig[0] > -2.5)) || (nBaseLinePhotons == 2 && ( baseLinePhoton_WTimeSig[0] < 2.5 && baseLinePhoton_WTimeSig[0] > -2.5) && ( baseLinePhoton_WTimeSig[1] < 2.5 && baseLinePhoton_WTimeSig[1] > -2.5)) )"
+
+geq1NonPromptPhotons: &geq1NonPromptPhotons
+  - "(nblNonpromptPhotons > 0)"
+  #- "( (nBaseLinePhotons == 1 && ((baseLinePhoton_WTimeSig[0] > 2.5) || (baseLinePhoton_WTimeSig[0] < -2.5))) || (nBaseLinePhotons == 2 && ( (baseLinePhoton_WTimeSig[0] > 2.5) || (baseLinePhoton_WTimeSig[0] < -2.5) || ( (baseLinePhoton_WTimeSig[1] > 2.5) || (baseLinePhoton_WTimeSig[1] < -2.5)))))"
+
+Ch10SReq1PhoTightIsoPrompt: &Ch10SReq1PhoTightIsoPrompt
+  - "(passNPhoEq1SelectionPromptTightIsoValSR == 1)"
+  #below true SR line, but above intermediate line in pt-iso score plane
+  #- "(nBaseLinePhotons == 1 && (baseLinePhoton_Pt[0] > 100 && (baseLinePhoton_isoANNScore[0] >= -0.000198*baseLinePhoton_Pt[0] + 1.0188)) || (baseLinePhoton_Pt[0] <= 100 && (baseLinePhoton_isoANNScore[0] >= 0.999)) && (baseLinePhoton_Eta[0] < 1.479 && baseLinePhoton_Eta[0] > -1.479))"
+
+Ch9CReq1PhoMedIsoPrompt: &Ch9CReq1PhoMedIsoPrompt
+  - "(passNPhoEq1SelectionPromptMedIsoValCR == 1)"
+  #- "(nBaseLinePhotons == 1  && ((baseLinePhoton_Pt[0] > 100 && (baseLinePhoton_isoANNScore[0] < -0.000198*baseLinePhoton_Pt[0] + 1.0188) && ( baseLinePhoton_isoANNScore[0] >= -0.000198*baseLinePhoton_Pt[0] + 0.7698)) || (baseLinePhoton_Pt[0] <= 100 && (baseLinePhoton_isoANNScore[0] < 0.999) && (baseLinePhoton_isoANNScore[0] >= 0.75)) && (baseLinePhoton_Eta[0] < 1.479 && baseLinePhoton_Eta[0] > -1.479)))"
+
+Ch12SReq2PhoTightIsoPrompt: &Ch12SReq2PhoTightIsoPrompt
+  - "(passNPhoEq2SelectionPromptTightIsoValSR == 1)"
+  #- "(nBaseLinePhotons == 2 && (((baseLinePhoton_Pt[0] > 100 && (baseLinePhoton_isoANNScore[0] >= -0.0001*baseLinePhoton_Pt[0] + 0.96)) || (baseLinePhoton_Pt[0] <= 100 && (baseLinePhoton_isoANNScore[0] >= 0.95))) && (baseLinePhoton_Eta[0] < 1.479 && baseLinePhoton_Eta[0] > -1.479)) && ((baseLinePhoton_Pt[1] > 100 && (baseLinePhoton_isoANNScore[1] >= -0.0001*baseLinePhoton_Pt[1] + 0.96)) || (baseLinePhoton_Pt[1] <= 100 && baseLinePhoton_isoANNScore[1] >= 0.95) && (baseLinePhoton_Eta[1] < 1.479 && baseLinePhoton_Eta[1] > -1.479)))"
+
+Ch11CReq2PhoMedIsoPrompt: &Ch11CReq2PhoMedIsoPrompt
+  - "(passNPhoEq2SelectionPromptMedIsoValCR == 1)"
+  #- "(nBaseLinePhotons == 2 && ((baseLinePhoton_Pt[0] > 100 && ( baseLinePhoton_isoANNScore[0] < -0.0001*baseLinePhoton_Pt[0] + 0.96 ) && (baseLinePhoton_isoANNScore[0] >= -0.0001*baseLinePhoton_Pt[0] + 0.76 )) || (baseLinePhoton_Pt[0] <= 100 && (baseLinePhoton_isoANNScore[0] < 0.95 && baseLinePhoton_isoANNScore[0] >= 0.75)) && (baseLinePhoton_Eta[0] < 1.479 && baseLinePhoton_Eta[0] > -1.479 )) || ((baseLinePhoton_Pt[1] > 100 && (baseLinePhoton_isoANNScore[1] < -0.0001*baseLinePhoton_Pt[1] + 0.96) && ( (baseLinePhoton_isoANNScore[1] >= -0.0001*baseLinePhoton_Pt[1] + 0.76))) || (baseLinePhoton_Pt[1] <= 100 && baseLinePhoton_isoANNScore[1] < 0.95 && baseLinePhoton_isoANNScore[1] >= 0.75) && (baseLinePhoton_Eta[1] < 1.479 && baseLinePhoton_Eta[1] > -1.479 )) )"
+
+
+balRJRJets: &balRJRJets
+  - "( ( rjrNJetsJa[0] >= 3 && rjrNJetsJb[0] >= 2 ) || ( rjrNJetsJa[0] >= 2 && rjrNJetsJb[0] >= 3 ) )"
+
+geq1LateSignalPhotons: &geq1LateSignalPhotons
+  - "(passNPhoGe1SelectionLateSignal == 1)"
+  #- "(nBaseLinePhotons > 0)"
+  #- "((nBaseLinePhotons == 1 && (baseLinePhoton_WTimeSig[0] > 2.5 && baseLinePhoton_beamHaloCNNScore[0] < 0.185)) || (nBaseLinePhotons == 2 && ( baseLinePhoton_WTimeSig[0] > 2.5 && baseLinePhoton_beamHaloCNNScore[0] < 0.185) || ( baseLinePhoton_WTimeSig[1] > 2.5 && baseLinePhoton_beamHaloCNNScore[1] < 0.185)) )"
+
+
+bins:
+  # ==== Ch1: Ge1Lep anchor (CR, dxySig < 200) ====
+  Ch1CRGeLep100:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_CR
+      - *bLep00
+  Ch1CRGeLep110:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_CR
+      - *bLep10
+  Ch1CRGeLep101:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_CR
+      - *bLep01
+  Ch1CRGeLep111:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_CR
+      - *bLep11
+  # ==== Ch2: Ge1Lep SR (dxySig > 200) ====
+  # Ch2CRGeLep100 is the normalization anchor bin (lowest sensitivity, same SR selection)
+  Ch2CRGeLep100:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_SR
+      - *bLep00
+  Ch2SRGeLep110:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_SR
+      - *bLep10
+  Ch2SRGeLep101:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_SR
+      - *bLep01
+  Ch2SRGeLep111:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_SR
+      - *bLep11
+  # ==== Ch3: Ge1Had anchor (CR, dxySig < 800) ====
+  Ch3CRGeHad100:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *noNonPromptPhotons
+      - *bHad00
+  Ch3CRGeHad110:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *noNonPromptPhotons
+      - *bHad10
+  Ch3CRGeHad101:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *noNonPromptPhotons
+      - *bHad01
+  Ch3CRGeHad111:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *noNonPromptPhotons
+      - *bHad11
+  Ch3CRGeHad121:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *noNonPromptPhotons
+      - *bHad21
+  # ==== Ch4: Ge1Had SR (dxySig > 800) ====
+  # Ch4CRGeHad100 is the normalization anchor bin (lowest sensitivity, same SR selection)
+  Ch4CRGeHad100:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *noNonPromptPhotons
+      - *bHad00
+  Ch4SRGeHad110:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *noNonPromptPhotons
+      - *bHad10
+  Ch4SRGeHad101:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *noNonPromptPhotons
+      - *bHad01
+  Ch4SRGeHad111:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *noNonPromptPhotons
+      - *bHad11
+  Ch4SRGeHad121:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noNonPromptPhotons
+      - *kin
+      - *SVgeHad1_SR
+      - *bHad21
+  # ==== Ch5: Ge1 Photon Early BH CR ====
+  Ch5CRgeq1PhoBHEarly00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch5CRgeq1PhoBHEarly
+      - *DelayedBin00
+  Ch5CRgeq1PhoBHEarly10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch5CRgeq1PhoBHEarly
+      - *DelayedBin10
+  Ch5CRgeq1PhoBHEarly01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch5CRgeq1PhoBHEarly
+      - *DelayedBin01
+  Ch5CRgeq1PhoBHEarly11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch5CRgeq1PhoBHEarly
+      - *DelayedBin11
+  # ==== Ch6: Ge1 Photon Late BH CR ====
+  Ch6CRgeq1PhoBHLate00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch6CRgeq1PhoBHLate
+      - *DelayedBin00
+  Ch6CRgeq1PhoBHLate10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch6CRgeq1PhoBHLate
+      - *DelayedBin10
+  Ch6CRgeq1PhoBHLate01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch6CRgeq1PhoBHLate
+      - *DelayedBin01
+  Ch6CRgeq1PhoBHLate11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch6CRgeq1PhoBHLate
+      - *DelayedBin11
+  # ==== Ch7: Ge1 Photon Early !BH CR ====
+  Ch7CRgeq1PhoNotBHEarly00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch7CRgeq1PhoNotBHEarly
+      - *DelayedBin00
+  Ch7CRgeq1PhoNotBHEarly10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch7CRgeq1PhoNotBHEarly
+      - *DelayedBin10
+  Ch7CRgeq1PhoNotBHEarly01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch7CRgeq1PhoNotBHEarly
+      - *DelayedBin01
+  Ch7CRgeq1PhoNotBHEarly11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch7CRgeq1PhoNotBHEarly
+      - *DelayedBin11
+  # ==== Ch8: Ge1 Photon Late !BH SR ====
+  Ch8SRgeq1PhoNotBHLateTightIso00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch8SRgeq1PhoNotBHLate
+      - *DelayedBin00
+  Ch8SRgeq1PhoNotBHLateTightIso10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch8SRgeq1PhoNotBHLate
+      - *DelayedBin10
+  Ch8SRgeq1PhoNotBHLateTightIso01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch8SRgeq1PhoNotBHLate
+      - *DelayedBin01
+  Ch8SRgeq1PhoNotBHLateTightIso11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch8SRgeq1PhoNotBHLate
+      - *DelayedBin11
+  # ==== Ch9: Eq1 Photon Prompt CR ====
+  Ch9CReq1PhoMedIsoPrompt00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *balRJRJets
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b00
+  Ch9CReq1PhoMedIsoPrompt10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *balRJRJets
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b10
+  Ch9CReq1PhoMedIsoPrompt01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b01
+  Ch9CReq1PhoMedIsoPrompt02:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *balRJRJets
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b02
+  Ch9CReq1PhoMedIsoPrompt11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b11
+  Ch9CReq1PhoMedIsoPrompt12:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+      - *eq1b12
+  Ch10CReq1PhoTightIsoPrompt00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+      - *eq1b00
+  Ch10SReq1PhoTightIsoPrompt10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+      - *eq1b10
+  Ch10SReq1PhoTightIsoPrompt01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+      - *eq1b01
+  Ch10SReq1PhoTightIsoPrompt02:
+     cuts:
+       - *baseline_cuts
+       - *Cleaning
+       - *noSV
+       - *kin
+       - *noBHPhotons
+       - *balRJRJets
+       - *noNonPromptPhotons
+       - *Ch10SReq1PhoTightIsoPrompt
+       - *eq1b02
+  Ch10SReq1PhoTightIsoPrompt12:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+      - *eq1b12
+  Ch10SReq1PhoTightIsoPrompt11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *balRJRJets
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+      - *eq1b11
+  Ch11CReq2PhoMedIsoPrompt00:
+     cuts:
+       - *baseline_cuts
+       - *Cleaning
+       - *noSV
+       - *kin
+       - *noBHPhotons
+       - *noNonPromptPhotons
+       - *Ch11CReq2PhoMedIsoPrompt
+       - *eq2b00
+  Ch11CReq2PhoMedIsoPrompt10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch11CReq2PhoMedIsoPrompt
+      - *eq2b10
+  Ch11CReq2PhoMedIsoPrompt01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch11CReq2PhoMedIsoPrompt
+      - *eq2b01
+  Ch11CReq2PhoMedIsoPrompt11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch11CReq2PhoMedIsoPrompt
+      - *eq2b11
+  Ch12CReq2PhoTightIsoPrompt00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch12SReq2PhoTightIsoPrompt
+      - *eq2b00
+  Ch12SReq2PhoTightIsoPrompt10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch12SReq2PhoTightIsoPrompt
+      - *eq2b10
+  Ch12SReq2PhoTightIsoPrompt01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch12SReq2PhoTightIsoPrompt
+      - *eq2b01
+  Ch12SReq2PhoTightIsoPrompt11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch12SReq2PhoTightIsoPrompt
+      - *eq2b11
+  # ==== Ch13: Ge1 SV had Photon Early BH CR ====
+  Ch13CRgeq1SVLowDxygeq1PhoNotBHLate00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *geq1LateSignalPhotons
+      - *SVDelayedBin00
+  Ch13CRgeq1SVLowDxygeq1PhoNotBHLate01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *geq1LateSignalPhotons
+      - *SVDelayedBin01
+  # ==== Ch14: Ge1 SV had Ge1 Photon Late BH CR ====
+  Ch14CRgeq1SVHighDxygeq1PhoNotBHLate00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *geq1LateSignalPhotons
+      - *SVDelayedBin00
+  Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01:
+     cuts:
+       - *baseline_cuts
+       - *Cleaning
+       - *kin
+       - *SVgeHad1_SR
+       - *geq1LateSignalPhotons
+       - *SVDelayedBin01
+  # ==== Ch15: Ge1 Photon Early MedIso CR ====
+  Ch15CRgeq1PhoMedIsoEarly00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch15CRgeq1PhoMedIsoEarly
+      - *DelayedBin00
+  Ch15CRgeq1PhoMedIsoEarly10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch15CRgeq1PhoMedIsoEarly
+      - *DelayedBin10
+  Ch15CRgeq1PhoMedIsoEarly01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch15CRgeq1PhoMedIsoEarly
+      - *DelayedBin01
+  Ch15CRgeq1PhoMedIsoEarly11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch15CRgeq1PhoMedIsoEarly
+      - *DelayedBin11
+  # ==== Ch16: Ge1 Photon Late MedIso CR ====
+  Ch16CRgeq1PhoMedIsoLate00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch16CRgeq1PhoMedIsoLate
+      - *DelayedBin00
+  Ch16CRgeq1PhoMedIsoLate10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch16CRgeq1PhoMedIsoLate
+      - *DelayedBin10
+  Ch16CRgeq1PhoMedIsoLate01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch16CRgeq1PhoMedIsoLate
+      - *DelayedBin01
+  Ch16CRgeq1PhoMedIsoLate11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch16CRgeq1PhoMedIsoLate
+      - *DelayedBin11
+  # ==== Ch17: Ge1 Photon Early TightIso CR ====
+  Ch17CRgeq1PhoTightIsoEarly00:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch17CRgeq1PhoTightIsoEarly
+      - *DelayedBin00
+  Ch17CRgeq1PhoTightIsoEarly10:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch17CRgeq1PhoTightIsoEarly
+      - *DelayedBin10
+  Ch17CRgeq1PhoTightIsoEarly01:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch17CRgeq1PhoTightIsoEarly
+      - *DelayedBin01
+  Ch17CRgeq1PhoTightIsoEarly11:
+    cuts:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch17CRgeq1PhoTightIsoEarly
+      - *DelayedBin11
+
+
+
+regions:
+  # ==== Ch1: Ge1Lep anchor (CR, dxySig < 200) ====
+  Ch1CRGeLep1:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_CR
+  # ==== Ch2: Ge1Lep SR (dxySig > 200) ====
+  # Ch2CRGeLep100 is the normalization anchor bin (lowest sensitivity, same SR selection)
+  Ch2SRGeLep1:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeLep1_SR
+  # ==== Ch3: Ge1Had anchor (CR, dxySig < 800) ====
+  Ch3CRGeHad1:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noNonPromptPhotons
+      - *SVgeHad1_CR
+  # ==== Ch4: Ge1Had SR (dxySig > 800) ====
+  # Ch4CRGeHad100 is the normalization anchor bin (lowest sensitivity, same SR selection)
+  Ch4SRGeHad1:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noNonPromptPhotons
+      - *SVgeHad1_SR
+  # ==== Ch5: Ge1 Photon Early BH CR ====
+  Ch5CRgeq1PhoBHEarly:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch5CRgeq1PhoBHEarly
+  # ==== Ch6: Ge1 Photon Late BH CR ====
+  Ch6CRgeq1PhoBHLate:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch6CRgeq1PhoBHLate
+  # ==== Ch7: Ge1 Photon Early !BH CR ====
+  Ch7CRgeq1PhoNotBHEarly:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch7CRgeq1PhoNotBHEarly
+  # ==== Ch8: Ge1 Photon Late !BH SR ====
+  Ch8SRgeq1PhoNotBHLate:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch8SRgeq1PhoNotBHLate
+  Ch9CReq1PhoMedIsoPrompt:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *balRJRJets
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch9CReq1PhoMedIsoPrompt
+  Ch10SReq1PhoTightIsoPrompt:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *balRJRJets
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch10SReq1PhoTightIsoPrompt
+  Ch11CReq2PhoMedIsoPrompt:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch11CReq2PhoMedIsoPrompt
+  Ch12SReq2PhoTightIsoPrompt:
+      - *baseline_cuts
+      - *Cleaning
+      - *noSV
+      - *kin
+      - *noBHPhotons
+      - *noNonPromptPhotons
+      - *Ch12SReq2PhoTightIsoPrompt
+  # ==== Ch13: Ge1 SV had Photon Late !BH CR ====
+  Ch13CRgeq1SVLowDxygeq1PhoNotBHLate:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_CR
+      - *geq1LateSignalPhotons
+  # ==== Ch14: Ge1 SV had Ge1 Photon Late !BH CR ====
+  Ch14SRgeq1SVHighDxygeq1PhoNotBHLate:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *SVgeHad1_SR
+      - *geq1LateSignalPhotons
+  # ==== Ch15: Ge1 Photon Early MedIso CR ====
+  Ch15CRgeq1PhoMedIsoEarly:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch15CRgeq1PhoMedIsoEarly
+  # ==== Ch16: Ge1 Photon Late MedIso CR ====
+  Ch16CRgeq1PhoMedIsoLate:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch16CRgeq1PhoMedIsoLate
+  # ==== Ch17: Ge1 Photon Early TightIso CR ====
+  Ch17CRgeq1PhoTightIsoEarly:
+      - *baseline_cuts
+      - *Cleaning
+      - *kin
+      - *noSV
+      - *Ch17CRgeq1PhoTightIsoEarly
