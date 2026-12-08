@@ -1,5 +1,5 @@
 #test fit config
-fitname: "BigGuy_NonCompressed_Validation"
+fitname: "BigGuy_NonCompressed_Validation_v54_AllYears"
 asimov: False
 datadriven: True
 

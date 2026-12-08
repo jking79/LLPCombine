@@ -1,7 +1,7 @@
 analysis:
   name: "BigGuy_NonCompressed_Validation_Run2Only"
-  luminosity: 136
-  output_json: "BigGuy_NonCompressed_Validation_Run2Only.json"
+  luminosity: 137.6260249
+  output_json: "BigGuy_NonCompressed_Validation_Run2Only_v54.json"
 
 samples:
   signals: ["gogoGZ"]

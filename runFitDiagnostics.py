@@ -2,8 +2,8 @@
 """Run Combine FitDiagnostics for every datacard in a directory.
 
 Usage from the LLPCombine directory:
-    python3 runFitDiagnostics.py datacards_BigGuy_NonCompressed_FullRegions_v52
-    python3 runFitDiagnostics.py datacards_LittleGuy_Compressed_FullRegions_v52
+    python3 runFitDiagnostics.py datacards_BigGuy_NonCompressed_FullRegions_v54_AllYears
+    python3 runFitDiagnostics.py datacards_LittleGuy_Compressed_FullRegions_v54_AllYears
 
 Pass one signal-point directory to run only that card. Results and logs are
 written next to each card as fitDiagnostics_yield.root and

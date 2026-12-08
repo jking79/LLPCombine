@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Run the combined Run2+Run3 BFI/BF workflow for BigGuy and LittleGuy.
+
+Examples (from the LLPCombine directory on LPC):
+    python3 runLLPWorkflow.py -FullCombo
+    python3 runLLPWorkflow.py -ValidateCombo
+
+FullCombo runs BFI, BF, FitDiagnostics for every gogoGZ signal point, and
+RunAndCollectLimits for both analyses. ValidateCombo runs BFI, BF, and
+FitDiagnostics for every signal point, without collecting limits.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Iterable
+
+
+ROOT = Path(__file__).resolve().parent
+SIGNAL = "gogoGZ"
+
+
+@dataclass(frozen=True)
+class Analysis:
+    label: str
+    analysis_config: str
+    fit_config: str
+
+
+ANALYSES = {
+    "full": (
+        Analysis(
+            "BigGuy",
+            "config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
+            "config_master/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
+        ),
+        Analysis(
+            "LittleGuy",
+            "config_master/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
+            "config_master/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
+        ),
+    ),
+    "validation": (
+        Analysis(
+            "BigGuy",
+            "config_master/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+            "config_master/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+        ),
+        Analysis(
+            "LittleGuy",
+            "config_master/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+            "config_master/LittleGuy_Compressed_Validation_FitConfig.yaml",
+        ),
+    ),
+}
+
+
+class WorkflowError(RuntimeError):
+    pass
+
+
+def yaml_value(path: Path, key: str) -> str:
+    match = re.search(rf"^\s*{re.escape(key)}:\s*[\"']([^\"']+)[\"']", path.read_text(), re.M)
+    if not match:
+        raise WorkflowError(f"Could not read {key!r} from {path.relative_to(ROOT)}")
+    return match.group(1)
+
+
+def output_json_path(analysis: Analysis) -> Path:
+    config_path = ROOT / analysis.analysis_config
+    text = config_path.read_text()
+    output_name = yaml_value(config_path, "output_json")
+
+    # BFI adds this tag for configs without an explicit decayWeights block.
+    if not re.search(r"^decayWeights\s*:", text, re.M):
+        output = Path(output_name)
+        output_name = f"{output.stem}_Z50G50{output.suffix}"
+
+    output_dir_match = re.search(r"^\s*output_dir:\s*[\"']?([^\"'\s]+)", text, re.M)
+    output_dir = output_dir_match.group(1) if output_dir_match else "./json/"
+    return ROOT / output_dir / output_name
+
+
+def fit_name(analysis: Analysis) -> str:
+    return yaml_value(ROOT / analysis.fit_config, "fitname")
+
+
+def card_root(analysis: Analysis) -> Path:
+    return ROOT / f"datacards_{fit_name(analysis)}"
+
+
+def limits_json(analysis: Analysis) -> Path:
+    return ROOT / "limits" / f"{fit_name(analysis)}_{SIGNAL}_limits.json"
+
+
+def signal_card_dirs(root: Path) -> list[Path]:
+    return sorted(
+        path for path in root.iterdir()
+        if path.is_dir() and path.name.startswith(f"{SIGNAL}_") and any(path.glob("*.txt"))
+    )
+
+
+def check_tools(mode: str) -> None:
+    required = [ROOT / "BFI.x", ROOT / "BF.x", ROOT / "runFitDiagnostics.py"]
+    if mode == "full":
+        required.append(ROOT / "macro" / "RunAndCollectLimits.py")
+    missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
+    if missing:
+        raise WorkflowError("Required file(s) are missing: " + ", ".join(missing))
+
+    for command in ("combine",):
+        if shutil.which(command) is None:
+            raise WorkflowError(f"{command!r} is not on PATH. Load the LLPCombine/Combine environment first.")
+    if mode == "full" and shutil.which("combineTool.py") is None:
+        raise WorkflowError("'combineTool.py' is not on PATH. Load the Combine environment first.")
+
+
+def check_configs(analyses: Iterable[Analysis]) -> None:
+    for analysis in analyses:
+        for relative in (analysis.analysis_config, analysis.fit_config):
+            if not (ROOT / relative).is_file():
+                raise WorkflowError(f"Missing config: {relative}")
+
+
+def conflicts(mode: str, analyses: Iterable[Analysis]) -> list[Path]:
+    found: list[Path] = []
+    for analysis in analyses:
+        for path in (output_json_path(analysis), card_root(analysis)):
+            if path.exists():
+                found.append(path)
+        if mode == "full" and limits_json(analysis).exists():
+            found.append(limits_json(analysis))
+    return found
+
+
+def run_logged(label: str, command: list[str], log_path: Path) -> None:
+    print(f"[{label}] {' '.join(command)}")
+    with log_path.open("w") as log_file:
+        result = subprocess.run(
+            command,
+            cwd=ROOT,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            check=False,
+            text=True,
+        )
+    if result.returncode != 0:
+        raise WorkflowError(f"{label} failed with exit code {result.returncode}; see {log_path}")
+
+
+def validate_fit_diagnostics(root: Path, points: list[Path]) -> None:
+    missing = [point.name for point in points if not (point / "fitDiagnostics_yield.root").is_file()]
+    if missing:
+        raise WorkflowError(
+            f"FitDiagnostics did not produce output for {len(missing)} signal point(s): "
+            + ", ".join(missing[:8])
+            + (" ..." if len(missing) > 8 else "")
+        )
+
+
+def validate_limits(analysis: Analysis, points: list[Path]) -> None:
+    missing: list[str] = []
+    for point in points:
+        mass = point.name.split("_", 1)[1]
+        root_file = point / f"higgsCombine_{mass}.AsymptoticLimits.mH120.root"
+        if not root_file.is_file():
+            missing.append(point.name)
+    if missing:
+        raise WorkflowError(
+            f"Limits are missing for {len(missing)} signal point(s): "
+            + ", ".join(missing[:8])
+            + (" ..." if len(missing) > 8 else "")
+        )
+
+    summary = limits_json(analysis)
+    if not summary.is_file():
+        raise WorkflowError(f"Limit summary JSON was not written: {summary}")
+    try:
+        contents = json.loads(summary.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        raise WorkflowError(f"Could not read limit summary {summary}: {exc}") from exc
+    if len(contents) != len(points):
+        raise WorkflowError(
+            f"Limit summary has {len(contents)} point(s), expected {len(points)}: {summary}"
+        )
+
+
+def run_analysis(analysis: Analysis, mode: str, log_dir: Path, force: bool) -> None:
+    print(f"\n=== {analysis.label} ({mode}) ===")
+    json_path = output_json_path(analysis)
+    fit_root = card_root(analysis)
+
+    run_logged(
+        f"{analysis.label} BFI",
+        [str(ROOT / "BFI.x"), "--verbosity", "2", analysis.analysis_config],
+        log_dir / f"{analysis.label}_BFI.log",
+    )
+    if not json_path.is_file():
+        raise WorkflowError(f"BFI reported success but did not write {json_path}")
+
+    run_logged(
+        f"{analysis.label} BF",
+        [str(ROOT / "BF.x"), "--BFI", str(json_path), "--config", analysis.fit_config],
+        log_dir / f"{analysis.label}_BF.log",
+    )
+    points = signal_card_dirs(fit_root)
+    if not points:
+        raise WorkflowError(f"BF reported success but no {SIGNAL} datacards were found under {fit_root}")
+    print(f"Found {len(points)} {SIGNAL} signal-point datacard(s).")
+
+    fitdiag_command = [sys.executable, "runFitDiagnostics.py", str(fit_root)]
+    if force:
+        fitdiag_command.append("--force")
+    run_logged(
+        f"{analysis.label} FitDiagnostics",
+        fitdiag_command,
+        log_dir / f"{analysis.label}_FitDiagnostics.log",
+    )
+    validate_fit_diagnostics(fit_root, points)
+
+    if mode == "full":
+        run_logged(
+            f"{analysis.label} limits",
+            [
+                sys.executable,
+                "macro/RunAndCollectLimits.py",
+                "--directory",
+                f"{fit_root.relative_to(ROOT)}/",
+                "--signal",
+                SIGNAL,
+            ],
+            log_dir / f"{analysis.label}_Limits.log",
+        )
+        validate_limits(analysis, points)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run the combined Run2+Run3 LLPCombine workflow.")
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("-FullCombo", dest="mode", action="store_const", const="full",
+                       help="FullRegions, combined Run2+Run3, with limits")
+    modes.add_argument("-ValidateCombo", dest="mode", action="store_const", const="validation",
+                       help="Validation, combined Run2+Run3, with FitDiagnostics")
+    parser.add_argument("--dry-run", action="store_true", help="show the selected steps without running them")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="allow replacing existing JSON/card outputs; BF recreates each signal card directory",
+    )
+    args = parser.parse_args()
+
+    analyses = ANALYSES[args.mode]
+    try:
+        check_configs(analyses)
+        if not args.dry_run:
+            check_tools(args.mode)
+
+        existing = conflicts(args.mode, analyses)
+        if existing and not args.force and not args.dry_run:
+            listing = "\n  ".join(str(path.relative_to(ROOT)) for path in existing)
+            raise WorkflowError(
+                "Existing outputs would be replaced. Move them aside or rerun with --force:\n  " + listing
+            )
+
+        run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        log_dir = ROOT / "workflow_logs" / f"{run_stamp}_{args.mode}"
+
+        if args.dry_run:
+            print(f"Mode: {args.mode}; order: BigGuy, then LittleGuy")
+            if existing:
+                print("Existing paths detected; a real run needs --force:")
+                for path in existing:
+                    print(f"  {path.relative_to(ROOT)}")
+            for analysis in analyses:
+                json_path = output_json_path(analysis)
+                fit_root = card_root(analysis)
+                print(f"\n{analysis.label}:")
+                print(f"  ./BFI.x --verbosity 2 {analysis.analysis_config}")
+                print(f"  output JSON: {json_path.relative_to(ROOT)}")
+                print(f"  ./BF.x --BFI {json_path.relative_to(ROOT)} --config {analysis.fit_config}")
+                print(f"  python3 runFitDiagnostics.py {fit_root.relative_to(ROOT)}")
+                if args.mode == "full":
+                    print(
+                        f"  python3 macro/RunAndCollectLimits.py --directory "
+                        f"{fit_root.relative_to(ROOT)}/ --signal {SIGNAL}"
+                    )
+                    print(f"  limits JSON: {limits_json(analysis).relative_to(ROOT)}")
+            print("\nDry run only; no outputs were created.")
+            return 0
+
+        if existing and args.force:
+            print("--force enabled: BF will replace per-signal card folders, including their prior ROOT outputs.")
+        log_dir.mkdir(parents=True, exist_ok=False)
+        print(f"Logs: {log_dir.relative_to(ROOT)}")
+        for analysis in analyses:
+            run_analysis(analysis, args.mode, log_dir, args.force)
+        print("\nWorkflow completed successfully.")
+        return 0
+    except (WorkflowError, OSError) as exc:
+        print(f"Workflow stopped: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

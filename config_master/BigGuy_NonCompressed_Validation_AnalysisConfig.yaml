@@ -1,11 +1,11 @@
 analysis:
   name: "BigGuy_NonCompressed_Validation"
-  luminosity: 423.71
-  output_json: "BigGuy_NonCompressed_Validation_v53.json"
+  luminosity: 444.6691074
+  output_json: "BigGuy_NonCompressed_Validation_v54_AllYears.json"
 
 samples:
   signals: ["gogoGZ"]
-  data: ["MET16","MET17","MET18","MET22", "MET23","MET24","MET25"]
+  data: ["MET16", "MET17", "MET18", "MET22", "MET23", "MET24", "MET25", "MET26"]
 
 baseline_cuts: &baseline_cuts
   - "(selCMet > 150)"

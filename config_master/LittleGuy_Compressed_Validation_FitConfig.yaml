@@ -15,7 +15,7 @@
 #   BH       C (early) | B (late)
 #   such that A = B*C/D
 
-fitname: "LittleGuy_Compressed_Validation"
+fitname: "LittleGuy_Compressed_Validation_v54_AllYears"
 asimov: False
 datadriven: True
 

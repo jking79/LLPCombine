@@ -12,7 +12,7 @@
 #   BH       C (early) | B (late)
 #   such that A = B*C/D
 
-fitname: "LittleGuy_Compressed_FullRegions_v52"
+fitname: "LittleGuy_Compressed_FullRegions_v54_AllYears"
 asimov: True
 datadriven: True
 

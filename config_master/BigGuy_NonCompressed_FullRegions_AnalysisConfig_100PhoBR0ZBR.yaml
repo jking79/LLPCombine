@@ -1,11 +1,11 @@
 analysis:
   name: "BigGuy_NonCompressed_FullRegions_100PhoBR0ZBR"
-  luminosity: 200
-  output_json: "BigGuy_NonCompressed_FullRegions_100PhoBR0ZBR.json"
+  luminosity: 444.6691074
+  output_json: "BigGuy_NonCompressed_FullRegions_100PhoBR0ZBR_v54_AllYears.json"
 
 samples:
   signals: ["gogoGZ"]
-  data: ["MET16","MET17","MET18","MET22", "MET23"]
+  data: ["MET16", "MET17", "MET18", "MET22", "MET23", "MET24", "MET25", "MET26"]
 
 
 decayWeights:

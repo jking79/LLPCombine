@@ -1,5 +1,5 @@
 #test fit config
-fitname: "BigGuy_NonCompressed_FullRegions_v52"
+fitname: "BigGuy_NonCompressed_FullRegions_v54_AllYears"
 asimov: True
 datadriven: True
 
