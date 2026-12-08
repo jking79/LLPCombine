@@ -1,5 +1,13 @@
+# Generated fit products; keep private and out of Git
+/datacards*/
+/my_datacards/
+/limits/
+/json/
+*.root
+combine_logger.out
+bfi_*.log
+bf_*.log
 *.o
 myprogram
 *.x
-_____datacards*
-_____*.json
+datacards*
