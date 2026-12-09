@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Run background-only FitDiagnostics with configured validation channels masked.
+
+The mask manifest is config_master/adjamp/closure_masks.json. Each run builds
+or reuses a workspace containing Combine channel-mask parameters, masks the
+requested channels, and writes a distinct fitDiagnostics_masked_<mask>.root
+and log next to each input card. Existing unmasked FitDiagnostics outputs are
+left untouched.
+
+Examples from the LLPCombine directory:
+    python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --mask all_validation --dry-run
+    python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --mask all_validation
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+
+
+MANIFEST_DEFAULT = Path("config_master/adjamp/closure_masks.json")
+WORKSPACE_NAME = "workspace_with_channel_masks.root"
+FIT_OPTIONS = (
+    "-M", "FitDiagnostics",
+    "--saveShapes",
+    "--saveWithUncertainties",
+    "--saveOverallShapes",
+    "--skipSBFit",
+)
+
+
+def find_card_directories(input_dir: Path) -> List[Tuple[Path, Path]]:
+    """Return (working directory, card) jobs for a card or a set of point dirs."""
+    if not input_dir.is_dir():
+        raise FileNotFoundError(f"Datacard directory does not exist: {input_dir}")
+
+    direct_cards = sorted(input_dir.glob("*.txt"))
+    if direct_cards:
+        if len(direct_cards) != 1:
+            names = ", ".join(card.name for card in direct_cards)
+            raise ValueError(
+                f"Expected one datacard in {input_dir}, found {len(direct_cards)}: {names}"
+            )
+        return [(input_dir, direct_cards[0])]
+
+    jobs: List[Tuple[Path, Path]] = []
+    for point_dir in sorted(path for path in input_dir.iterdir() if path.is_dir()):
+        cards = sorted(point_dir.glob("*.txt"))
+        if not cards:
+            continue
+        if len(cards) != 1:
+            names = ", ".join(card.name for card in cards)
+            raise ValueError(
+                f"Expected one datacard in {point_dir}, found {len(cards)}: {names}"
+            )
+        jobs.append((point_dir, cards[0]))
+
+    if not jobs:
+        raise FileNotFoundError(f"No datacards found directly under {input_dir}")
+    return jobs
+
+
+def card_channels(card: Path) -> set[str]:
+    """Read channel labels from the standard `shapes * CHANNEL ...` card rows."""
+    channels = set()
+    for line in card.read_text(errors="replace").splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and fields[:2] == ["shapes", "*"]:
+            channels.add(fields[2])
+    if not channels:
+        raise ValueError(f"No `shapes * CHANNEL ...` rows found in {card}")
+    return channels
+
+
+def channel_prefix_present(prefix: str, channels: set[str]) -> bool:
+    return any(channel.startswith(prefix) for channel in channels)
+
+
+def load_configuration(manifest: Path, model: str, mask: str) -> Tuple[dict, List[str]]:
+    try:
+        data = json.loads(manifest.read_text())
+    except OSError as exc:
+        raise FileNotFoundError(f"Cannot read mask manifest {manifest}: {exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in mask manifest {manifest}: {exc}") from exc
+
+    models = data.get("models", {})
+    if model not in models:
+        raise ValueError(f"Model {model!r} is not defined in {manifest}")
+    model_config = models[model]
+    masks = model_config.get("masks", {})
+    if mask not in masks:
+        available = ", ".join(sorted(masks))
+        raise ValueError(f"Unknown mask {mask!r} for {model}; choose from: {available}")
+
+    channels = masks[mask]
+    if not isinstance(channels, list) or not channels or not all(
+        isinstance(channel, str) for channel in channels
+    ):
+        raise ValueError(f"Mask {model}/{mask} must be a non-empty list of channel names")
+    if len(channels) != len(set(channels)):
+        raise ValueError(f"Mask {model}/{mask} contains duplicate channels")
+    return model_config, channels
+
+
+def validate_card(
+    card: Path, channels: set[str], targets: Sequence[str], model_config: dict
+) -> None:
+    missing_targets = sorted(set(targets) - channels)
+    if missing_targets:
+        raise ValueError(
+            f"{card}: mask channels missing from card: {', '.join(missing_targets)}"
+        )
+
+    missing_anchors = sorted(set(model_config.get("anchors_kept", [])) - channels)
+    if missing_anchors:
+        raise ValueError(
+            f"{card}: configured normalization anchors missing from card: "
+            f"{', '.join(missing_anchors)}"
+        )
+
+    absent_controls = [
+        prefix
+        for prefix in model_config.get("controls_kept", [])
+        if not channel_prefix_present(prefix, channels)
+    ]
+    if absent_controls:
+        raise ValueError(
+            f"{card}: configured control channels missing from card: "
+            f"{', '.join(absent_controls)}"
+        )
+
+
+def run_logged(command: Sequence[str], cwd: Path, log_path: Path) -> int:
+    with log_path.open("w") as log_file:
+        result = subprocess.run(
+            list(command),
+            cwd=cwd,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+    return result.returncode
+
+
+def tail(path: Path, nlines: int = 20) -> str:
+    try:
+        return "".join(path.read_text(errors="replace").splitlines(keepends=True)[-nlines:])
+    except OSError:
+        return "(could not read the log)\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Run masked background-only FitDiagnostics for validation closure."
+    )
+    parser.add_argument(
+        "datacard_dir",
+        type=Path,
+        help="validation datacard set, or one signal-point directory containing a .txt card",
+    )
+    parser.add_argument("--model", required=True, choices=("BigGuy", "LittleGuy"))
+    parser.add_argument("--mask", required=True, help="mask name from the manifest")
+    parser.add_argument(
+        "--manifest", type=Path, default=MANIFEST_DEFAULT,
+        help=f"JSON mask manifest (default: {MANIFEST_DEFAULT})",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print commands without creating or running outputs"
+    )
+    parser.add_argument(
+        "--force", action="store_true",
+        help="rebuild the masked workspace and rerun even when masked output exists",
+    )
+    args = parser.parse_args()
+
+    manifest = args.manifest.expanduser().resolve()
+    input_dir = args.datacard_dir.expanduser().resolve()
+    try:
+        model_config, targets = load_configuration(manifest, args.model, args.mask)
+        jobs = find_card_directories(input_dir)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"Model: {args.model}; mask: {args.mask}; target channels: {len(targets)}")
+    print(f"Found {len(jobs)} datacard(s) under {input_dir}")
+    print(f"Mask manifest: {manifest}")
+
+    completed = 0
+    skipped = 0
+    failures: List[Tuple[Path, Path, Optional[int], str]] = []
+
+    for card_dir, card in jobs:
+        try:
+            channels = card_channels(card)
+            validate_card(card, channels, targets, model_config)
+        except (OSError, ValueError) as exc:
+            failures.append((card_dir, card, None, str(exc)))
+            print(f"FAILED validation for {card_dir.name}: {exc}")
+            continue
+
+        output_stem = f"fitDiagnostics_masked_{args.mask}"
+        output = card_dir / f"{output_stem}.root"
+        fit_log = card_dir / f"{output_stem}.log"
+        workspace = card_dir / WORKSPACE_NAME
+        workspace_log = card_dir / "text2workspace_channel_masks.log"
+
+        if output.exists() and not args.force:
+            print(f"Skipping {card_dir.name}: {output.name} already exists (use --force to rerun)")
+            skipped += 1
+            continue
+
+        need_workspace = (
+            args.force
+            or not workspace.is_file()
+            or workspace.stat().st_mtime < card.stat().st_mtime
+        )
+        workspace_command = [
+            "text2workspace.py", card.name,
+            "--channel-masks",
+            "-o", workspace.name,
+        ]
+        mask_parameters = [f"mask_{channel}=0" for channel in channels]
+        mask_parameters.extend(f"mask_{channel}=1" for channel in targets)
+        combine_command = [
+            "combine", *FIT_OPTIONS,
+            "-d", workspace.name,
+            "--setParameters", ",".join(mask_parameters),
+            "-n", f"_masked_{args.mask}",
+        ]
+
+        print(f"Running masked background fit for {card_dir.name}")
+        if args.dry_run:
+            if need_workspace:
+                print(f"  (cd {card_dir} && {' '.join(workspace_command)})")
+            else:
+                print(f"  (reuse {workspace})")
+            print(f"  (cd {card_dir} && {' '.join(combine_command)})")
+            continue
+
+        if need_workspace:
+            try:
+                rc = run_logged(workspace_command, card_dir, workspace_log)
+            except OSError as exc:
+                failures.append((card_dir, workspace_log, None, f"could not launch text2workspace.py: {exc}"))
+                print(f"  FAILED to launch text2workspace.py: {exc}")
+                continue
+            if rc != 0 or not workspace.is_file():
+                failures.append((card_dir, workspace_log, rc, "masked workspace creation failed"))
+                print(f"  FAILED to create {workspace.name}; see {workspace_log}")
+                continue
+
+        try:
+            rc = run_logged(combine_command, card_dir, fit_log)
+        except OSError as exc:
+            failures.append((card_dir, fit_log, None, f"could not launch combine: {exc}"))
+            print(f"  FAILED to launch combine: {exc}")
+            continue
+
+        if rc != 0 or not output.is_file():
+            reason = "Combine exited with an error" if rc != 0 else f"expected {output.name} was not created"
+            failures.append((card_dir, fit_log, rc, reason))
+            print(f"  FAILED ({reason}); see {fit_log}")
+        else:
+            completed += 1
+            print(f"  Wrote {output}")
+
+    if args.dry_run:
+        print(f"Dry run complete: {len(jobs)} card(s) inspected; no outputs were created")
+        return 0
+
+    print(f"Masked FitDiagnostics complete: {completed} ran, {skipped} skipped, {len(failures)} failed")
+    for card_dir, log, code, reason in failures:
+        print(f"\n{card_dir.name}: {reason}" + (f" (exit {code})" if code is not None else ""))
+        if log.suffix == ".log":
+            print(f"Log: {log}")
+            print(tail(log), end="")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

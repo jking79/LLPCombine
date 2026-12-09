@@ -72,6 +72,32 @@ The AdjAmp flags use `BFI.x` and `config_master/adjamp/` configs, with separate
 `BF.x`, FitDiagnostics, and limit tools. Fast1 samples remain under separate
 `gogoGZFAST*` SampleTool keys and are not selected by these workflows.
 
+### Validation closure fits with held-out channels
+
+`config_master/adjamp/closure_masks.json` records the validation target
+channels to mask for BigGuy and LittleGuy. Its `shape_transfer` and
+`delayed_photon_abcd` masks can be run separately; `all_validation` masks both
+sets together for the primary independent closure prediction. The manifest
+also records the normalization anchors and control-channel prefixes that must
+remain in each card. The runner checks these names against every datacard
+before invoking Combine.
+
+Run it on the validation datacards, for example:
+
+```bash
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --mask all_validation --dry-run
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --mask all_validation
+python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --mask all_validation --dry-run
+python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --mask all_validation
+```
+
+The runner builds/reuses `workspace_with_channel_masks.root`, runs the
+background-only `FitDiagnostics` fit (`--skipSBFit`), and writes
+`fitDiagnostics_masked_<mask>.root` plus a matching log in each signal-point
+directory. Existing unmasked `fitDiagnostics_yield.root` files are not
+overwritten. Use `--force` to rebuild and rerun; `--dry-run` checks each card
+and prints commands without creating outputs.
+
 ### Workflow TLDR;
 - main.cpp is where BFI's are set up
   - load all the necessary bkgs and signals from sample tool

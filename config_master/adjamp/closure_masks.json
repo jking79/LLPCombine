@@ -1,0 +1,127 @@
+{
+  "description": "Channel masks for data-driven validation closure fits using the AdjAmp validation datacards.",
+  "models": {
+    "BigGuy": {
+      "analysis_config": "config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+      "fit_config": "config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+      "anchors_kept": [
+        "Ch2CRGeLep100",
+        "Ch4CRGeHad100",
+        "Ch10CReq1PhoTightIsoPrompt00",
+        "Ch12CReq2PhoTightIsoPrompt00",
+        "Ch14CRgeq1SVHighDxygeq1PhoNotBHLate00"
+      ],
+      "controls_kept": [
+        "Ch1CRGeLep1",
+        "Ch3CRGeHad1",
+        "Ch9CReq1PhoMedIsoPrompt",
+        "Ch11CReq2PhoMedIsoPrompt",
+        "Ch13CRgeq1SVLowDxygeq1PhoNotBHLate",
+        "Ch6CRgeq1PhoBHLate",
+        "Ch15CRgeq1PhoMedIsoEarly",
+        "Ch16CRgeq1PhoMedIsoLate",
+        "Ch17CRgeq1PhoTightIsoEarly"
+      ],
+      "masks": {
+        "shape_transfer": [
+          "Ch2SRGeLep110",
+          "Ch2SRGeLep101",
+          "Ch2SRGeLep111",
+          "Ch4SRGeHad110",
+          "Ch4SRGeHad101",
+          "Ch4SRGeHad111",
+          "Ch4SRGeHad121",
+          "Ch10SReq1PhoTightIsoPrompt01",
+          "Ch10SReq1PhoTightIsoPrompt10",
+          "Ch10SReq1PhoTightIsoPrompt11",
+          "Ch10SReq1PhoTightIsoPrompt02",
+          "Ch10SReq1PhoTightIsoPrompt12",
+          "Ch12SReq2PhoTightIsoPrompt01",
+          "Ch12SReq2PhoTightIsoPrompt10",
+          "Ch12SReq2PhoTightIsoPrompt11",
+          "Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01"
+        ],
+        "delayed_photon_abcd": [
+          "Ch8SRgeq1PhoNotBHLateTightIso00",
+          "Ch8SRgeq1PhoNotBHLateTightIso10",
+          "Ch8SRgeq1PhoNotBHLateTightIso01",
+          "Ch8SRgeq1PhoNotBHLateTightIso11"
+        ],
+        "all_validation": [
+          "Ch2SRGeLep110",
+          "Ch2SRGeLep101",
+          "Ch2SRGeLep111",
+          "Ch4SRGeHad110",
+          "Ch4SRGeHad101",
+          "Ch4SRGeHad111",
+          "Ch4SRGeHad121",
+          "Ch10SReq1PhoTightIsoPrompt01",
+          "Ch10SReq1PhoTightIsoPrompt10",
+          "Ch10SReq1PhoTightIsoPrompt11",
+          "Ch10SReq1PhoTightIsoPrompt02",
+          "Ch10SReq1PhoTightIsoPrompt12",
+          "Ch12SReq2PhoTightIsoPrompt01",
+          "Ch12SReq2PhoTightIsoPrompt10",
+          "Ch12SReq2PhoTightIsoPrompt11",
+          "Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01",
+          "Ch8SRgeq1PhoNotBHLateTightIso00",
+          "Ch8SRgeq1PhoNotBHLateTightIso10",
+          "Ch8SRgeq1PhoNotBHLateTightIso01",
+          "Ch8SRgeq1PhoNotBHLateTightIso11"
+        ]
+      }
+    },
+    "LittleGuy": {
+      "analysis_config": "config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+      "fit_config": "config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml",
+      "anchors_kept": [
+        "SVonly_CR00",
+        "Eq2Pho_TightIsoCR00",
+        "MixPrompt_CR00",
+        "MixDel_CR00"
+      ],
+      "controls_kept": [
+        "SVonly_AnchorCR",
+        "Eq2Pho_MedIsoCR",
+        "MixPrompt_AnchorCR",
+        "MixDel_AnchorCR",
+        "DelPho_BHLateCR",
+        "DelPho_MedIsoLateCR",
+        "DelPho_TightIsoEarlyCR",
+        "DelPho_MedIsoEarlyCR"
+      ],
+      "masks": {
+        "shape_transfer": [
+          "SVonly_SR10",
+          "SVonly_SR20",
+          "Eq2Pho_TightIsoSR10",
+          "Eq2Pho_TightIsoSR20",
+          "Eq2Pho_TightIsoSR30",
+          "MixPrompt_SR10",
+          "MixPrompt_SR20",
+          "MixDel_SR10",
+          "MixDel_SR20"
+        ],
+        "delayed_photon_abcd": [
+          "DelPho_NotBHLateSR00",
+          "DelPho_NotBHLateSR10",
+          "DelPho_NotBHLateSR20"
+        ],
+        "all_validation": [
+          "SVonly_SR10",
+          "SVonly_SR20",
+          "Eq2Pho_TightIsoSR10",
+          "Eq2Pho_TightIsoSR20",
+          "Eq2Pho_TightIsoSR30",
+          "MixPrompt_SR10",
+          "MixPrompt_SR20",
+          "MixDel_SR10",
+          "MixDel_SR20",
+          "DelPho_NotBHLateSR00",
+          "DelPho_NotBHLateSR10",
+          "DelPho_NotBHLateSR20"
+        ]
+      }
+    }
+  }
+}
