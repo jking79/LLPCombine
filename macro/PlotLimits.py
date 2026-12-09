@@ -1,4 +1,5 @@
 import itertools
+from collections import defaultdict
 from pathlib import Path
 import math as mt
 import matplotlib.pyplot as plt
@@ -6,6 +7,7 @@ import numpy as np
 #import matplotlib.colors as colors'import matplotlib.cm as cm
 import matplotlib.cm as cm
 from matplotlib.colors import Normalize, LinearSegmentedColormap
+from matplotlib.transforms import offset_copy
 from scipy.interpolate import LinearNDInterpolator, griddata
 import mplhep as hep
 import argparse
@@ -79,6 +81,7 @@ def MakeN2N1dMplot( significance_dict, sig_label, mS=2000, extra_text="", oname=
 
 def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, extra_text="", oname="sigs", comp_info = None):
     x,y,z=[],[],[]
+    comp_sig_label = None
     if "gogo" in sig_label:
         xsecdict = gluino_xsec
     elif "sqsq" in sig_label:
@@ -104,13 +107,14 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
                 continue
             if (key[1]-key[2]) >= 200:
                 continue
-            if(key[0] > 2000): #skip higher parent masses
-                continue
             mGo = key[0]
             x.append(key[0])
             y.append(key[1]-key[2])
             z.append(comp_dict[key]["exp0"])
         
+    if not x:
+        print(f"Warning: no expected-limit points for ctau={ctau}; skipping map")
+        return
     x=np.array(x)
     y=np.array(y)
     
@@ -121,17 +125,41 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
     norm = plt.Normalize(vmin=ColMin, vmax=ColMax)
     
     fig, ax = plt.subplots(figsize=(10,8))
-    scatter = ax.scatter(x,y,c=z,norm=norm,cmap=cmap,edgecolors='black',s=100)
-    minmass = 1e6
-    for i, txt in enumerate(z):
-        v=round(z[i],2)
-        color = cmap(norm(v))
-        if( y[i] != 1900):
-            plt.text(x[i],y[i]+0.01*(max(y)-min(y)), str(round(z[i],2)),fontsize=14, ha='center', va='bottom',color=color,fontweight='bold')
-        if( y[i] == 1900):
-            plt.text(x[i],y[i], str(round(z[i],2)),fontsize=14, ha='center', va='top',color=color,fontweight='bold')
-        if( x[i] < minmass):
-            minmass = x[i]
+    minmass = min(x)
+    point_groups = defaultdict(list)
+    for i, coord in enumerate(zip(x, y)):
+        point_groups[coord].append(i)
+    for indices in point_groups.values():
+        n = len(indices)
+        for order, i in enumerate(indices):
+            color = cmap(norm(z[i]))
+            # Points with the same (m_gluino, delta-m) projection represent
+            # different (mN2, mN1) hypotheses. Offset only their screen positions
+            # so both expected limits remain visible at the same physical coordinate.
+            dx = (order - (n - 1) / 2) * 18 if n > 1 else 0
+            marker_transform = offset_copy(ax.transData, fig=fig, x=dx, y=0, units="points")
+            ax.scatter([x[i]], [y[i]], c=[z[i]], norm=norm, cmap=cmap,
+                       edgecolors='black', s=100, transform=marker_transform, zorder=4)
+            if n > 1:
+                ax.annotate("", xy=(x[i], y[i]), xytext=(dx, 0), textcoords="offset points",
+                            arrowprops={"arrowstyle": "-", "color": color, "lw": 0.8})
+            if y[i] <= 100:
+                side = 1 if x[i] == minmass else -1
+                label_dx = dx + side * 38
+                label_dy = (order - (n - 1) / 2) * 10 if n > 1 else 0
+                ax.annotate(f"{z[i]:.2f}", xy=(x[i], y[i]),
+                            xytext=(label_dx, label_dy), textcoords="offset points",
+                            fontsize=11, ha="left" if side > 0 else "right", va="center",
+                            color=color, fontweight='bold',
+                            arrowprops={"arrowstyle": "-", "color": color, "lw": 0.8})
+            else:
+                ax.annotate(f"{z[i]:.2f}", xy=(x[i], y[i]), xytext=(dx, 8),
+                            textcoords="offset points", fontsize=12, ha="center", va="bottom",
+                            color=color, fontweight='bold')
+    xpad = max(50, 0.05 * (max(x) - min(x)))
+    ypad = max(50, 0.08 * (max(y) - min(y)))
+    ax.set_xlim(float(min(x) - xpad), float(max(x) + xpad))
+    ax.set_ylim(max(0, float(min(y) - ypad)), float(max(y) + ypad))
     #axes[j].scatter(x,y,c=zslice,norm=norm,cmap=cmap,edgecolors='black')
     if("sqsq" in sig_label):
         plt.xlabel('$m_{\\tilde{q}}$ (GeV)')
@@ -141,8 +169,15 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
 
     #plt.yscale('log')
     
-    plt.text(minmass+50,max(y)-100, r"$c\tau=$ "+str(ctau)+" cm", fontsize=20)
-    plt.text(minmass+50,max(y)-200, r"BR $\gamma$: "+str(br)+"%, BR Z: "+str((100-br))+"%", fontsize=20)
+    mass_label = ", ".join(str(int(mass)) for mass in sorted(set(x)))
+    info = (
+        rf"$m_{{\tilde{{g}}}}$: {mass_label} GeV" + "\n"
+        + rf"$c\tau$: {ctau} cm" + "\n"
+        + rf"BR $\gamma$: {brgam}%, BR Z: {100 - brgam}%" + "\n"
+        + rf"$L = {float(lumi):.2f}$ fb$^{{-1}}$ (Run 2 + Run 3)"
+    )
+    ax.text(0.50, 0.98, info, transform=ax.transAxes, fontsize=14,
+            ha="center", va="top", bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none"})
     if(extra_text != ""):
         plt.text(minmass+50,800, extra_text, fontsize=20)
 
@@ -150,8 +185,8 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
 
     cbar = fig.colorbar(cm.ScalarMappable(norm=norm, cmap=cmap),ax=ax, orientation='vertical')#, shrink=0.7)
     cbar.set_label("Median Expected 95% CL $\\sigma/\\sigma_{th}$",size=20)
-    hep.cms.label("Preliminary", data = True, lumi=lumi,com=13.6)
-    brlabel = f"{int(100-br)}Z{br}G"
+    hep.cms.label("Preliminary", data=True, com=None)
+    brlabel = f"{int(100-brgam)}Z{brgam}G"
     if comp_sig_label is not None:
         comp_sig_label = Path(comp_sig_label).name
         comp_sig_label_split = comp_sig_label.split("_")
@@ -575,7 +610,12 @@ def MakeCtauLimitMultipleBRs( br_dicts, sig_label, mGo=2000, mN2 = 1500, mN1 = 5
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", "-i", required=True, nargs='+',help="input limit .json file")
+parser.add_argument("--map-companion", default=None,
+                    help="optional second analysis JSON to add as the compressed-region points in the 2D map; "
+                         "kept separate from --input so it is not treated as a branching-ratio scan")
 parser.add_argument("--lumi",help='luminosity',default='424')
+parser.add_argument("--br-gamma", type=int, default=50,
+                    help="gamma branching fraction in percent for map labels (default: 50)")
 parser.add_argument("--extra", "-e", help="extra text")
 parser.add_argument("--mass-point", "-m", nargs=3, type=int, action='append',
                     metavar=('mGo', 'mN2', 'mN1'),
@@ -587,6 +627,8 @@ parser.add_argument("--xmax", type=float, default=None, help="x-axis upper limit
 args = parser.parse_args()
 
 print("n jsons passed",len(args.input))
+if args.map_companion:
+    print("2D map companion:", args.map_companion)
 
 extra_text = args.extra
 textfile = args.input[0]
@@ -633,14 +675,17 @@ if len(ctaus) > 1 and not dobrlimits:
         print("making ctau limit plot for mass pt", mp)
         MakeCtauLimit( significance_dict, sig_label, mp[0], mp[1], mp[2], extra_text, ofile, args.ymin, args.ymax, ctau_xmin, ctau_xmax, lumi)
 #do 2D limit plots
-br = 50 #default gamma BR, Z BR = 100-br
-if len(smass) > 1 and len(n1n2dm) > 1:
-    comp_dict = None
-    for json in args.input:
-        if "LittleGuy" in json or "_Compressed" in json:
-            comp_info = ReadLimits(json)
-            break
-    MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, extra_text=extra_text, oname=ofile,brgam=50,comp_info=comp_info)
+br = args.br_gamma
+if args.map_companion:
+    comp_info = ReadLimits(args.map_companion)
+    comp_dict = comp_info[0]
+    ctau_values = sorted({key[3] for key in significance_dict} | {key[3] for key in comp_dict})
+    for ctau in ctau_values:
+        MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=ctau,
+                        brgam=br, extra_text=extra_text, oname=ofile, comp_info=comp_info)
+elif len(smass) > 1 and len(n1n2dm) > 1:
+    MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=10,
+                    brgam=br, extra_text=extra_text, oname=ofile)
 #TODO - wait until we have more mass points for a more fleshed out mass plane
 #turn off for now
 #MakeSN1Limit( significance_dict, sig_label, 10, extra_text, ofile)
