@@ -58,8 +58,7 @@ def GetMasses( signalString ):
     mgo = float(splitSignal[0])
     mn2 = float(splitSignal[1])
     mn1 = float(splitSignal[2])
-    ctau = splitSignal[3]
-    ctau = float(ctau)
+    ctau = float(splitSignal[3].replace("p", "."))   # 0p1 -> 0.1 cm
     return [mgo,mn2,mn1,ctau]
 
 def ReadLimits( inputfilename ):
@@ -81,7 +80,8 @@ def ReadLimitsBRs(inputfiles):
     br_dict = {}
     for file in inputfiles:
         br_key = Path(file).stem
-        br_key = br_key[:br_key.find("_gogoGZ")]
+        msig = re.search(r"_(gogo|sqsq)[A-Z]+", br_key)
+        br_key = br_key[:msig.start()] if msig else br_key
         br_key = br_key.split("_")[-1] 
         m = re.fullmatch(r'Z(\d+)G(\d+)', br_key)
         if m:

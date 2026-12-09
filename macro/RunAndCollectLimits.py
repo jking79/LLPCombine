@@ -28,14 +28,23 @@ def ParseObjectBins(dirname):
 
 argparser = argparse.ArgumentParser()
 argparser.add_argument("-d","--directory",help="datacard directory",required=True)
-argparser.add_argument("-s","--signal",help="which signal to run over",choices=["gogoGZ","sqsqG"],default="gogoGZ")
+argparser.add_argument("-s","--signal",help="which signal to run over",choices=["gogoGZ","gogoHH","gogoQQ","sqsqG"],default="gogoGZ")
 argparser.add_argument("--mS",help="run over only this parent sparticle mass",default=None)
 argparser.add_argument("--mN2",help="run over only this N2 sparticle mass",default=None)
 argparser.add_argument("--mN1",help="run over only this N1 sparticle mass",default=None)
 argparser.add_argument("--ctau",help="run over only this ctau",default=None)
 argparser.add_argument("-e","--extra",help="extra output file label",default=None)
 argparser.add_argument("--mask",help='mask channels',choices=['Pho','SV','Mixed'],default=None)
+#explicit mask (llpcombine.py): the bins to mask are given, not guessed from their names
+argparser.add_argument("--mask-tag",help="label of an explicit mask, used in the file names like --mask (with --mask-params)",default=None)
+argparser.add_argument("--mask-params",help="explicit mask: mask_<bin>=1,... for --setParameters (with --mask-tag)",default=None)
 args = argparser.parse_args()
+if (args.mask_tag is None) != (args.mask_params is None):
+    argparser.error("give both --mask-tag and --mask-params")
+if args.mask is not None and args.mask_tag is not None:
+    argparser.error("--mask and --mask-tag/--mask-params are exclusive")
+if args.mask_tag is not None:
+    args.mask = args.mask_tag
 
 cmd = "combineTool.py -M AsymptoticLimits --there --parallel 4"
 dirs = Path(args.directory).iterdir()
@@ -71,13 +80,16 @@ for idx, d in enumerate(dirs):
             subprocess.run(ws_cmd.split(" "))
         else:
             print(f"Skipping workspace for {args.directory}{d.name}. Already exists.")
-        #get binnames from datacard
-        ParseObjectBins(f"{args.directory}{d.name}")
-        mask_chs = split_bins[args.mask]
-        mask_params = ""
-        for ch in mask_chs:
-            mask_params += f"mask_{ch}=1,"
-        mask_params = mask_params[:-1]
+        if args.mask_params is not None:
+            mask_params = args.mask_params
+        else:
+            #get binnames from datacard
+            ParseObjectBins(f"{args.directory}{d.name}")
+            mask_chs = split_bins[args.mask]
+            mask_params = ""
+            for ch in mask_chs:
+                mask_params += f"mask_{ch}=1,"
+            mask_params = mask_params[:-1]
         d_cmd = f"{cmd} -n _{mass}_mask{args.mask} -d {args.directory}{d.name}/ws_with_masks.root --setParameters {mask_params}"
     else:
         d_cmd = f"{cmd} -n _{mass} -d {args.directory}{d.name}/*.txt"
@@ -117,7 +129,8 @@ for idx, d in enumerate(dirs):
     print("Collecting limits for",d.name)
     mass = dname[dname.find(args.signal)+len(args.signal)+1:-1]
     if args.mask is not None:
-        limits_name = f"*mask{args.mask}*AsymptoticLimits.mH120.root"
+        #exact tag: *maskPho* would also pick up a maskPhoMixed file in the same directory
+        limits_name = f"*_mask{args.mask}.AsymptoticLimits.mH120.root"
     else:
         limits_name = f"*{mass}.AsymptoticLimits.mH120.root"
     asymlimits = [item for item in Path(args.directory+"/"+d.name).glob(limits_name)]

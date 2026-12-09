@@ -498,6 +498,8 @@ def MakeCtauLimit( significance_dict, sig_label, mGo=2000, mN2 = 1500, mN1 = 500
     plot_sig_label = ""
     if("sqsq" in sig_label):
         plot_sig_label = "$m_{\\tilde{q}}=$" + str(mGo) +" GeV"
+    elif("gogo" in sig_label and float(mN2) == 0):
+        plot_sig_label = "$m_{\\tilde{g}}$ = "+str(mGo)+", $m_{\\tilde{\\chi}^0_1}$ = "+str(mN1)
     elif("gogo" in sig_label):
         plot_sig_label = "$m_{\\tilde{g}}$ = "+str(mGo)+", $m_{\\tilde{\\chi}^0_2}$ = " + str(mN2) + ", $m_{\\tilde{\\chi}^0_1}$ = "+str(mN1)
     else:

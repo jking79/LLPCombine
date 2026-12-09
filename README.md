@@ -53,6 +53,33 @@ When everything is cloned and scram b'd go into the LLPCombine directory
 to make the BFI executables do `make`; this builds `BFI.x` for AdjAmp and
 `BFI_v54.x` from the preserved v54 SampleTool. To make the BF step do `make cmssw`.
 
+## Optional Python workflow
+
+The `macro/bfi.py`, `macro/bf.py`, `macro/llpcombine.py`, and `macro/llpresults.py` tools were
+imported from `anazario/LLPCombine` master at `bee1e9a`. They provide a cached Python implementation
+of BFI/BF, an optional runner for datacards, limits, significance, and FitDiagnostics, and tools to
+compare results across runs. The existing `BFI.x`, `BF.x`, and `runLLPWorkflow.py` workflow remains
+available.
+
+On LPC, inspect the planned commands first:
+
+```bash
+python3 macro/llpcombine.py run \
+  -c config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
+  --analysis config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
+  --plan
+```
+
+The runner supports ctau and branching-ratio scans, Run 2/Run 3 splits, resumable stages, and result
+collection. `--do fitdiag` runs FitDiagnostics on the generated cards; channel masks currently apply
+to limits, not masked closure FitDiagnostics. Combine stages require the active CMSSW/Combine
+environment. The Python BFI reads sample keys and file paths from this checkout's
+`src/SampleTool.cpp`.
+
+Older `LifetimeEff.py`, `RunAndCollectLimits.py`, and `limit_tools.py` versions are retained as
+`*_legacy.py`. The coworker's `SampleTool.cpp` and validation-config changes were not imported;
+they change sample paths and selections and need a separate review for the AdjAmp/v54 workflow.
+
 The fit-card binary is `BF.x`.
 
 ### Combined Run 2 + Run 3 workflows

@@ -8,6 +8,7 @@ combine_logger.out
 bfi_*.log
 bf_*.log
 /workflow_logs/
+bfi_cache/
 *.o
 myprogram
 *.x
