@@ -93,11 +93,14 @@ python3 runLLPWorkflow.py -FullComboAdjAmp --dry-run
 python3 runLLPWorkflow.py -ValidateComboAdjAmp --dry-run
 ```
 
-`-FullCombo` and `-ValidateCombo` use `BFI_v54.x` and the existing v54 configs.
-The AdjAmp flags use `BFI.x` and `config_master/adjamp/` configs, with separate
-`vAdjAmp_AllYears` JSON, datacard, and limit names. Both sets use the same
-`BF.x`, FitDiagnostics, and limit tools. Fast1 samples remain under separate
-`gogoGZFAST*` SampleTool keys and are not selected by these workflows.
+`-FullCombo` and `-ValidateCombo` continue to use `BFI_v54.x`, `BF.x`, and the
+existing v54 configs. The AdjAmp flags use the parity-checked Python
+`macro/bfi.py` and `macro/bf.py` with `src/SampleTool.cpp` and
+`config_master/adjamp/` configs. They retain separate `vAdjAmp_AllYears` JSON,
+datacard, and limit names. Both paths then use the same FitDiagnostics and
+limit tools. Python BFI defaults to 8 ROOT threads and batches of 8 inputs;
+override them with `--threads` and `--batch`. Fast1 samples remain under
+separate `gogoGZFAST*` SampleTool keys and are not selected by these workflows.
 
 ### Validation closure fits with held-out channels
 
@@ -124,6 +127,79 @@ background-only `FitDiagnostics` fit (`--skipSBFit`), and writes
 directory. Existing unmasked `fitDiagnostics_yield.root` files are not
 overwritten. Use `--force` to rebuild and rerun; `--dry-run` checks each card
 and prints commands without creating outputs.
+
+### Optional expected significance and goodness of fit
+
+Run these as additional products after datacard generation. The script accepts
+one signal-point directory or a whole BigGuy/LittleGuy datacard set:
+
+```bash
+python3 runSignificanceAndGOF.py datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears --dry-run
+python3 runSignificanceAndGOF.py datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears --n-toys 1000
+python3 runSignificanceAndGOF.py datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears --products significance
+```
+
+By default it runs both expected significance (`Significance -t -1
+--expectSignal=1`) and a saturated GOF test. The GOF toy distribution uses
+frequentist toys; the observed saturated statistic is compared with the right
+tail of that distribution. The reported finite-toy p-value uses the
+plus-one estimate `(N_tail + 1) / (N_toys + 1)`, so it cannot be exactly zero.
+The GOF test leaves the signal strength floating, following Combine's default.
+
+Each point receives uniquely named ROOT outputs, logs, and a
+`gof_saturated.pdf`. A set-level `significance_gof_summary.json` and `.csv`
+collect the expected significance, observed GOF statistic, GOF p-value, and
+the toy settings. The JSON includes a schema version and optional provenance;
+pass `--analysis-label`, `--analysis-config`, `--fit-config`, and `--skim-set`
+to record those values. Existing ROOT outputs are reused; pass `--force` to
+rerun them. Choose either or both products with `--products significance,gof`;
+use `--seed` to change the GOF toy seed.
+
+### Local result collection and cτ limit curves
+
+`macro/llpresults_local.py` leaves the imported `macro/llpresults.py` intact.
+It reads current `RunAndCollectLimits.py` JSON and optional
+`runSignificanceAndGOF.py` summaries, joins records by signal point, and can
+write inventory, tables, or normalized JSON. The example manifest shows the
+current vAdjAmp BigGuy/LittleGuy full and validation sets:
+
+```bash
+cp config/llpresults_local.example.yaml config/llpresults_local.yaml
+python3 macro/llpresults_local.py list config/llpresults_local.yaml
+python3 macro/llpresults_local.py table config/llpresults_local.yaml --csv results_private/results.csv
+python3 macro/llpresults_local.py export config/llpresults_local.yaml -o results_private/analysis_results.json
+```
+
+Add each GOF summary and BFI JSON path to the manifest after those files are
+available. For the sparse-bin audit:
+
+```bash
+python3 macro/llpresults_local.py audit config/llpresults_local.yaml --output-dir sparse_bin_audit
+```
+
+The audit reports zero/negative nominal card background rates, available
+prefit/postfit `total_background` predictions, empty or low-effective-count
+MC support from BFI JSON, and low-count control bins. It distinguishes a zero
+observation from a zero prediction, uses a configurable effective-count cutoff
+(default 10) and control-count cutoff (default 5), and never removes bins.
+BFI MC support checks are unavailable for sets without background-MC entries
+in their BFI JSON; data-driven control counts and fit predictions are still
+reported separately.
+
+`macro/PlotCtauLimits.py` is separate from `PlotLimits.py` and consumes the
+normalized export to make one expected/observed Brazil curve per signal mass
+point. It can also make median expected overlays across BR points or runs:
+
+```bash
+python3 macro/PlotCtauLimits.py results_private/analysis_results.json --output-dir plots/ctau_limits
+python3 macro/PlotCtauLimits.py results_private/analysis_results.json --br Z50G50 --unit fb --overlay-by-run
+python3 macro/PlotCtauLimits.py results_private/analysis_results.json --overlay-by-br --expected-only
+```
+
+It plots the cτ points present in the inputs; it does not extrapolate between
+them. The `fb` unit uses the cross sections in `macro/limit_tools.py` and
+requires a supported signal mass. Matplotlib and NumPy are required for the
+plotter.
 
 ### Workflow TLDR;
 - main.cpp is where BFI's are set up

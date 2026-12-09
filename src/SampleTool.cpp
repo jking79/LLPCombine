@@ -9,6 +9,9 @@ SampleTool::SampleTool(){
 
 	MasterDict["gogoGZ"] = {pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root",
                         pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p001__SVHPM100_FullMini_v38__fullskim_adjamp.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p01__SVHPM100_FullMini_v38__fullskim_adjamp.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct3p0__SVHPM100_FullMini_v38__fullskim_adjamp.root",
                         pathPrefix+"gogoGZ_mGl-2300_mN2-1600_mN1-1000_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root",
                         pathPrefix+"gogoGZ_mGl-2300_mN2-1600_mN1-1000_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root",
                         pathPrefix+"gogoGZ_mGl-2300_mN2-1600_mN1-500_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root",

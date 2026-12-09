@@ -7,9 +7,9 @@ Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -FullComboAdjAmp           # adjAmp inputs
     python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
 
-FullCombo runs v54 BFI, BF, FitDiagnostics for every gogoGZ signal point, and
-RunAndCollectLimits for both analyses. ValidateCombo runs the v54 validation
-chain. The AdjAmp variants use separate configs, outputs, and the adjAmp BFI.
+The AdjAmp variants run Python BFI/BF, then FitDiagnostics and (for FullCombo)
+RunAndCollectLimits for both analyses. The v54 variants retain the existing
+C++ BFI/BF chain. Each skim set uses its own configs, outputs, and sample tool.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ class Workflow:
     key: str
     kind: str
     skim_version: str
-    bfi_binary: str
+    bfi_binary: str | None
+    sample_tool: str | None
     analyses: tuple[Analysis, ...]
 
 
@@ -101,10 +102,10 @@ ADJAMP_ANALYSES = {
 }
 
 WORKFLOWS = {
-    "full_v54": Workflow("full_v54", "full", "v54", "BFI_v54.x", V54_ANALYSES["full"]),
-    "validation_v54": Workflow("validation_v54", "validation", "v54", "BFI_v54.x", V54_ANALYSES["validation"]),
-    "full_adjamp": Workflow("full_adjamp", "full", "AdjAmp", "BFI.x", ADJAMP_ANALYSES["full"]),
-    "validation_adjamp": Workflow("validation_adjamp", "validation", "AdjAmp", "BFI.x", ADJAMP_ANALYSES["validation"]),
+    "full_v54": Workflow("full_v54", "full", "v54", "BFI_v54.x", None, V54_ANALYSES["full"]),
+    "validation_v54": Workflow("validation_v54", "validation", "v54", "BFI_v54.x", None, V54_ANALYSES["validation"]),
+    "full_adjamp": Workflow("full_adjamp", "full", "AdjAmp", None, "src/SampleTool.cpp", ADJAMP_ANALYSES["full"]),
+    "validation_adjamp": Workflow("validation_adjamp", "validation", "AdjAmp", None, "src/SampleTool.cpp", ADJAMP_ANALYSES["validation"]),
 }
 
 
@@ -154,7 +155,11 @@ def signal_card_dirs(root: Path) -> list[Path]:
 
 
 def check_tools(workflow: Workflow) -> None:
-    required = [ROOT / workflow.bfi_binary, ROOT / "BF.x", ROOT / "runFitDiagnostics.py"]
+    if workflow.sample_tool:
+        required = [ROOT / "macro" / "bfi.py", ROOT / "macro" / "bf.py", ROOT / workflow.sample_tool]
+    else:
+        required = [ROOT / str(workflow.bfi_binary), ROOT / "BF.x"]
+    required.append(ROOT / "runFitDiagnostics.py")
     if workflow.kind == "full":
         required.append(ROOT / "macro" / "RunAndCollectLimits.py")
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
@@ -238,14 +243,45 @@ def validate_limits(analysis: Analysis, points: list[Path]) -> None:
         )
 
 
-def run_analysis(analysis: Analysis, workflow: Workflow, log_dir: Path, force: bool) -> None:
+def run_analysis(
+    analysis: Analysis,
+    workflow: Workflow,
+    log_dir: Path,
+    force: bool,
+    threads: int,
+    batch: int,
+) -> None:
     print(f"\n=== {analysis.label} ({workflow.skim_version}, {workflow.kind}) ===")
     json_path = output_json_path(analysis)
     fit_root = card_root(analysis)
 
+    if workflow.sample_tool:
+        bfi_command = [
+            sys.executable,
+            "macro/bfi.py",
+            "--sample-tool",
+            workflow.sample_tool,
+            "--threads",
+            str(threads),
+            "--batch",
+            str(batch),
+            analysis.analysis_config,
+        ]
+        bf_command = [
+            sys.executable,
+            "macro/bf.py",
+            "--fit",
+            analysis.fit_config,
+            "--BFI",
+            str(json_path),
+        ]
+    else:
+        bfi_command = [str(ROOT / str(workflow.bfi_binary)), "--verbosity", "2", analysis.analysis_config]
+        bf_command = [str(ROOT / "BF.x"), "--BFI", str(json_path), "--config", analysis.fit_config]
+
     run_logged(
         f"{analysis.label} BFI",
-        [str(ROOT / workflow.bfi_binary), "--verbosity", "2", analysis.analysis_config],
+        bfi_command,
         log_dir / f"{analysis.label}_BFI.log",
     )
     if not json_path.is_file():
@@ -253,7 +289,7 @@ def run_analysis(analysis: Analysis, workflow: Workflow, log_dir: Path, force: b
 
     run_logged(
         f"{analysis.label} BF",
-        [str(ROOT / "BF.x"), "--BFI", str(json_path), "--config", analysis.fit_config],
+        bf_command,
         log_dir / f"{analysis.label}_BF.log",
     )
     points = signal_card_dirs(fit_root)
@@ -299,6 +335,8 @@ def main() -> int:
     modes.add_argument("-ValidateComboAdjAmp", "-ValidateAdjAmp", dest="workflow", action="store_const", const="validation_adjamp",
                        help="Validation, combined Run2+Run3, AdjAmp skims, with FitDiagnostics")
     parser.add_argument("--dry-run", action="store_true", help="show the selected steps without running them")
+    parser.add_argument("--threads", type=int, default=8, help="ROOT threads for Python BFI (default: 8)")
+    parser.add_argument("--batch", type=int, default=8, help="inputs per Python BFI event-loop batch (default: 8)")
     parser.add_argument(
         "--force",
         action="store_true",
@@ -324,7 +362,8 @@ def main() -> int:
         log_dir = ROOT / "workflow_logs" / f"{run_stamp}_{workflow.key}"
 
         if args.dry_run:
-            print(f"Mode: {workflow.kind}; skim set: {workflow.skim_version}; BFI: {workflow.bfi_binary}; order: BigGuy, then LittleGuy")
+            backend = "Python bfi.py/bf.py" if workflow.sample_tool else f"{workflow.bfi_binary} + BF.x"
+            print(f"Mode: {workflow.kind}; skim set: {workflow.skim_version}; backend: {backend}; order: BigGuy, then LittleGuy")
             if existing:
                 print("Existing paths detected; a real run needs --force:")
                 for path in existing:
@@ -333,9 +372,20 @@ def main() -> int:
                 json_path = output_json_path(analysis)
                 fit_root = card_root(analysis)
                 print(f"\n{analysis.label}:")
-                print(f"  ./{workflow.bfi_binary} --verbosity 2 {analysis.analysis_config}")
+                if workflow.sample_tool:
+                    print(
+                        f"  {sys.executable} macro/bfi.py --sample-tool {workflow.sample_tool} "
+                        f"--threads {args.threads} --batch {args.batch} {analysis.analysis_config}"
+                    )
+                    bf_plan = (
+                        f"{sys.executable} macro/bf.py --fit {analysis.fit_config} "
+                        f"--BFI {json_path.relative_to(ROOT)}"
+                    )
+                else:
+                    print(f"  ./{workflow.bfi_binary} --verbosity 2 {analysis.analysis_config}")
+                    bf_plan = f"./BF.x --BFI {json_path.relative_to(ROOT)} --config {analysis.fit_config}"
                 print(f"  output JSON: {json_path.relative_to(ROOT)}")
-                print(f"  ./BF.x --BFI {json_path.relative_to(ROOT)} --config {analysis.fit_config}")
+                print(f"  {bf_plan}")
                 print(f"  python3 runFitDiagnostics.py {fit_root.relative_to(ROOT)}")
                 if workflow.kind == "full":
                     print(
@@ -351,7 +401,7 @@ def main() -> int:
         log_dir.mkdir(parents=True, exist_ok=False)
         print(f"Logs: {log_dir.relative_to(ROOT)}")
         for analysis in analyses:
-            run_analysis(analysis, workflow, log_dir, args.force)
+            run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch)
         print("\nWorkflow completed successfully.")
         return 0
     except (WorkflowError, OSError) as exc:

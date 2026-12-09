@@ -8,6 +8,9 @@ combine_logger.out
 bfi_*.log
 bf_*.log
 /workflow_logs/
+/results_private/
+/sparse_bin_audit/
+/plots/ctau_limits/
 bfi_cache/
 *.o
 myprogram

@@ -1,0 +1,65 @@
+# Copy this to a working manifest and adjust the input paths as new products arrive.
+# Paths are relative to this YAML file. Keep each production/configuration as its own run.
+schema_version: 1
+runs:
+  - label: BigGuy_Full_vAdjAmp_AllYears
+    model: BigGuy
+    selection: FullRegions
+    skim_set: vAdjAmp
+    years: AllYears
+    br: Z50G50
+    signal: gogoGZ
+    lumi_fb: 444.6691074
+    limits: ../limits/BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears_gogoGZ_limits.json
+    datacards: ../datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears
+    fit_diagnostics: ../datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears/gogoGZ_2300_1300_1000_10/fitDiagnostics_yield.root
+    analysis_config: ../config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+    fit_config: ../config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml
+    # Add after running runSignificanceAndGOF.py and copying its summary:
+    # gof: ../datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears/significance_gof_summary.json
+    # Add after copying the BFI JSON if you want raw MC effective-count checks:
+    # bfi_json: ../json/BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears_Z50G50.json
+
+  - label: LittleGuy_Full_vAdjAmp_AllYears
+    model: LittleGuy
+    selection: FullRegions
+    skim_set: vAdjAmp
+    years: AllYears
+    br: Z50G50
+    signal: gogoGZ
+    lumi_fb: 444.6691074
+    limits: ../limits/LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears_gogoGZ_limits.json
+    datacards: ../datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears
+    fit_diagnostics: ../datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears/gogoGZ_2300_1300_1000_10/fitDiagnostics_yield.root
+    analysis_config: ../config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml
+    fit_config: ../config_master/adjamp/LittleGuy_Compressed_FullRegions_FitConfig.yaml
+    # gof: ../datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears/significance_gof_summary.json
+    # bfi_json: ../json/LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears_Z50G50.json
+
+  - label: BigGuy_Validation_vAdjAmp_AllYears
+    model: BigGuy
+    selection: Validation
+    skim_set: vAdjAmp
+    years: AllYears
+    br: Z50G50
+    signal: gogoGZ
+    lumi_fb: 444.6691074
+    datacards: ../datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears
+    analysis_config: ../config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml
+    fit_config: ../config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml
+    # gof: ../datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears/significance_gof_summary.json
+    # bfi_json: ../json/BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_Z50G50.json
+
+  - label: LittleGuy_Validation_vAdjAmp_AllYears
+    model: LittleGuy
+    selection: Validation
+    skim_set: vAdjAmp
+    years: AllYears
+    br: Z50G50
+    signal: gogoGZ
+    lumi_fb: 444.6691074
+    datacards: ../datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears
+    analysis_config: ../config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml
+    fit_config: ../config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml
+    # gof: ../datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears/significance_gof_summary.json
+    # bfi_json: ../json/LittleGuy_Compressed_Validation_vAdjAmp_AllYears_Z50G50.json
