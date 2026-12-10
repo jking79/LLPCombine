@@ -277,6 +277,7 @@ def write_summaries(output_dir: Path, rows: list[dict[str, Any]], args: argparse
         "gof_tail_toys", "gof_valid_toys", "gof_requested_toys", "gof_toy_seed",
         "gof_algorithm", "gof_toy_generation", "gof_p_value_estimator", "gof_signal_strength",
         "significance_method", "significance_expect_signal", "status", "errors",
+        "datacard", "significance_root", "gof_observed_root", "gof_toys_root", "gof_plot",
     ]
     with csv_path.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=columns)
