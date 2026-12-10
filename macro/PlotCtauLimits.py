@@ -6,6 +6,7 @@ This is deliberately separate from PlotLimits.py, which makes the mass maps.
 
     python3 macro/llpresults_local.py export config/llpresults_local.yaml -o results.json
     python3 macro/PlotCtauLimits.py results.json --output-dir plots/ctau_limits
+    python3 macro/PlotCtauLimits.py results.json --reliability-decisions ctau_scan/reliability_decisions.json
 """
 
 from __future__ import annotations
@@ -88,6 +89,8 @@ def context_label(row: dict[str, Any]) -> str:
 
 
 def limit_values(row: dict[str, Any], unit: str) -> dict[str, float]:
+    if row.get("_reliability_include") is False:
+        return {key: np.nan for key in ("exp-2", "exp-1", "exp0", "exp+1", "exp+2", "obs")}
     values = {k: float(v) for k, v in row["limits"].items() if v is not None}
     if unit == "r":
         return values
@@ -143,6 +146,9 @@ def plot_brazil(rows: list[dict[str, Any]], output: Path, args: argparse.Namespa
     finish_axis(ax, args.unit)
     first = rows[0]
     ax.set_title(f"{first.get('signal')} {first.get('br')}\n{label_mass(first)}", pad=26)
+    if args.reliability_decisions:
+        ax.text(0.98, 0.02, "Reliability-excluded cτ values are left as gaps",
+                transform=ax.transAxes, ha="right", va="bottom", fontsize=8, color="#555555")
     cms_label(ax, first)
     ax.legend(frameon=False, loc="best")
     fig.tight_layout()
@@ -162,9 +168,14 @@ def plot_median_overlay(
     for label, points in sorted(by_label.items()):
         points.sort(key=lambda r: float(r["ctau_cm"]))
         vals = [limit_values(r, args.unit).get("exp0") for r in points]
-        valid = [(float(r["ctau_cm"]), v) for r, v in zip(points, vals) if v is not None and v > 0]
-        if valid:
-            ax.plot([p[0] for p in valid], [p[1] for p in valid], marker="o", label=label)
+        if any(r.get("_reliability_include") is False for r in points):
+            if any(v is not None and np.isfinite(v) and v > 0 for v in vals):
+                ax.plot([float(r["ctau_cm"]) for r in points],
+                        [v if v is not None and v > 0 else np.nan for v in vals], marker="o", label=label)
+        else:
+            valid = [(float(r["ctau_cm"]), v) for r, v in zip(points, vals) if v is not None and v > 0]
+            if valid:
+                ax.plot([p[0] for p in valid], [p[1] for p in valid], marker="o", label=label)
     finish_axis(ax, args.unit)
     ax.set_title(f"{title}\n{label_mass(rows[0])}", pad=26)
     cms_label(ax, rows[0])
@@ -186,6 +197,8 @@ def make_plots(rows: list[dict[str, Any]], args: argparse.Namespace) -> int:
     count = 0
     for key, points in groups.items():
         run, model, selection, skim, years, br, signal, mass = key
+        if args.reliability_decisions and not any(r.get("_reliability_include") is True for r in points):
+            continue
         stem = "_".join(safe_name(str(x)) for x in (run, br, signal, *mass))
         plot_brazil(points, args.output_dir / f"{stem}_ctau.{args.format}", args)
         count += 1
@@ -222,9 +235,119 @@ def make_plots(rows: list[dict[str, Any]], args: argparse.Namespace) -> int:
     return count
 
 
+def ctau_key(value: Any) -> str:
+    return format(float(value), ".12g")
+
+
+def base_point_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    return (row.get("model"), row.get("signal"), tuple(int(float(x)) for x in row.get("mass", [])),
+            ctau_key(row.get("ctau_cm", 0)))
+
+
+def selected_by_cli(record: dict[str, Any], args: argparse.Namespace) -> bool:
+    if args.model and record.get("model") not in args.model:
+        return False
+    if args.br and record.get("br") not in args.br:
+        return False
+    mass = tuple(int(float(x)) for x in record.get("mass", []))
+    if args.mass_point and mass not in args.mass_point:
+        return False
+    return True
+
+
+def apply_reliability_decisions(rows: list[dict[str, Any]], path: Path,
+                                args: argparse.Namespace) -> list[dict[str, Any]]:
+    """Apply the scan's point decisions and create NaN gaps for excluded ctaus.
+
+    With a reliability file, this call produces plots for that scan scope only.
+    Per-ctau labels in the llpresults manifest are collapsed to one scan group.
+    """
+    payload = json.loads(path.read_text())
+    if (not isinstance(payload, dict)
+            or payload.get("schema") != "llpcombine-ctau-reliability-decisions"
+            or payload.get("schema_version") != 1):
+        raise ValueError(f"Unsupported cτ reliability decision JSON: {path}")
+    scope_fields = ("selection", "skim_set", "years", "br")
+    records_in_file = payload.get("records", [])
+    if any(not payload.get("scan_scope", {}).get(field)
+           and any(not record.get(field) for record in records_in_file) for field in scope_fields):
+        raise ValueError("Reliability file lacks scan scope metadata; regenerate it with the updated runCtauLimitScan.py")
+    if args.run:
+        raise ValueError("--run cannot be combined with --reliability-decisions; the scan combines per-ctau run entries")
+    scope = payload.get("scan_scope", {})
+    decisions = [dict(scope, **record) for record in records_in_file
+                 if selected_by_cli(dict(scope, **record), args)]
+    if not decisions:
+        raise ValueError("No reliability decisions matched the selected model/BR/mass filters")
+
+    # Index by physical point; the scope check below protects against applying
+    # a decision to a different skim set, selection, year range, or BR.
+    lookup: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for decision in decisions:
+        key = base_point_key(decision)
+        if key in lookup:
+            raise ValueError(f"Duplicate reliability decision for {key}")
+        lookup[key] = decision
+
+    selected_rows: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
+    for original in rows:
+        key = base_point_key(original)
+        decision = lookup.get(key)
+        if decision is None:
+            continue
+        # Check available scope metadata so a v54/Run2/other-BR result cannot
+        # accidentally inherit an AdjAmp FullRegions decision.
+        mismatches = [field for field in ("selection", "skim_set", "years", "br")
+                      if decision.get(field) is not None and original.get(field) != decision[field]]
+        if mismatches:
+            continue
+        row = dict(original)
+        row["_reliability_include"] = bool(decision.get("include", False))
+        row["_reliability_reasons"] = decision.get("reasons", [])
+        row["run"] = payload.get("scan_label", "CtauScan")
+        selected_rows.append(row)
+        seen.add(key)
+
+    # A rejected point usually has no limit file by design. Add a row with
+    # empty limits so matplotlib breaks the expected bands/curve at that cτ.
+    for key, decision in lookup.items():
+        if key in seen:
+            continue
+        if decision.get("include", False):
+            raise ValueError("Included point has no collected limit record: %s" % (key,))
+        if args.model and decision.get("model") not in args.model:
+            continue
+        if args.br and decision.get("br") not in args.br:
+            continue
+        mass = tuple(int(float(x)) for x in decision.get("mass", []))
+        if args.mass_point and mass not in args.mass_point:
+            continue
+        template = next((candidate for candidate in rows
+                         if base_point_key(candidate)[:3] == key[:3]
+                         and all(candidate.get(field) == decision.get(field)
+                                 for field in ("selection", "skim_set", "years", "br"))), {})
+        row = {
+            "run": payload.get("scan_label", "CtauScan"),
+            "model": decision.get("model"), "selection": decision.get("selection"),
+            "skim_set": decision.get("skim_set"), "years": decision.get("years"),
+            "br": decision.get("br"), "signal": decision.get("signal"),
+            "mass": list(mass), "m_parent": mass[0], "m_n2": mass[1], "m_n1": mass[2],
+            "ctau_cm": float(decision["ctau_cm"]), "lumi_fb": template.get("lumi_fb"),
+            "signal_point": decision.get("bfi_signal"), "limits": {},
+            "_reliability_include": False, "_reliability_reasons": decision.get("reasons", []),
+        }
+        selected_rows.append(row)
+    if not selected_rows:
+        raise ValueError("No limit records matched the reliability decisions")
+    return selected_rows
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("results_json", type=Path, help="normalized JSON from llpresults_local.py export")
+    parser.add_argument("--reliability-decisions", type=Path,
+                        help="runCtauLimitScan.py reliability_decisions.json; plots only points marked include=true")
     parser.add_argument("--output-dir", type=Path, default=Path("plots/ctau_limits"))
     parser.add_argument("--format", choices=("pdf", "png"), default="pdf")
     parser.add_argument("--unit", choices=("r", "fb"), default="r")
@@ -240,6 +363,8 @@ def main() -> int:
     args.output_dir = args.output_dir.expanduser().resolve()
     try:
         rows = select_records(records_from_file(args.results_json.expanduser().resolve()), args)
+        if args.reliability_decisions:
+            rows = apply_reliability_decisions(rows, args.reliability_decisions.expanduser().resolve(), args)
         if not rows:
             raise ValueError("No limit points matched the selected filters")
         count = make_plots(rows, args)

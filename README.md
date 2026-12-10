@@ -196,10 +196,61 @@ python3 macro/PlotCtauLimits.py results_private/analysis_results.json --br Z50G5
 python3 macro/PlotCtauLimits.py results_private/analysis_results.json --overlay-by-br --expected-only
 ```
 
+For the lifetime scan, pass its reliability decisions file. The plotter joins
+decisions to points using model, signal, mass, cτ, BR, skim set, selection,
+and years. It combines the scan's per-cτ limit summaries into one curve, omits
+points with `include: false`, and leaves gaps at those lifetimes rather than
+connecting across them:
+
+```bash
+python3 macro/PlotCtauLimits.py results_private/analysis_results.json \
+  --reliability-decisions ../LLPCombine/ctau_scan_vAdjAmp_AllYears_Z50G50/reliability_decisions.json \
+  --output-dir plots/ctau_limits_vAdjAmp
+```
+
+When this option is used, plots are restricted to the scan scope in the
+reliability file. If an included point has no collected limit record, the
+plotter stops with an error instead of silently drawing an incomplete curve.
+
 It plots the cτ points present in the inputs; it does not extrapolate between
 them. The `fb` unit uses the cross sections in `macro/limit_tools.py` and
 requires a supported signal mass. Matplotlib and NumPy are required for the
 plotter.
+
+### Cτ limit scan with reliability review
+
+`runCtauLimitScan.py` prepares lifetime-reweighted BFI JSONs with the Python
+`macro/bfi.py`, measures the SR efficiency and effective statistics with
+`macro/LifetimeEff.py`, and writes a review file before making cards or running
+limits. The default target set is 1, 5, 10, 20, 30, 40, 50, 100, 150, and
+300 cm. Its initial decision policy excludes a point if aggregate SR
+`N_eff < 3` or aggregate SR efficiency `< 1e-6`; the named `default` profile
+keeps those thresholds configurable in one place in the script.
+
+Run the stages from the LLPCombine checkout on LPC, first in the active
+CMSSW/Combine environment:
+
+```bash
+python3 runCtauLimitScan.py prepare --dry-run
+python3 runCtauLimitScan.py prepare --threads 8 --batch 8
+```
+
+Review `ctau_scan_vAdjAmp_AllYears_Z50G50/reliability_decisions.csv` and
+`reliability_decisions.json`. The JSON's `auto_include` records the threshold
+decision; edit `include` to set the final point-by-point choice. Then build
+cards and run Combine limits only for included points:
+
+```bash
+python3 runCtauLimitScan.py limits --dry-run
+python3 runCtauLimitScan.py limits
+```
+
+The scan stores BFI JSONs, efficiency summaries, datacards, logs, and collected
+limits below `ctau_scan_vAdjAmp_AllYears_Z50G50/`, separate from the standard
+production outputs. Combine and ROOT are needed for the `limits` stage. The
+reliability checks are aggregate SR checks; individual channel statistics and
+large upward lifetime-reweighting warnings are recorded for review but do not
+automatically exclude a point.
 
 For an expected mass-plane map at a particular lifetime, `macro/PlotLimits.py`
 accepts `--ctau` in cm and defaults to 10. For example, add `--ctau 50` to make
