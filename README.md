@@ -201,6 +201,11 @@ them. The `fb` unit uses the cross sections in `macro/limit_tools.py` and
 requires a supported signal mass. Matplotlib and NumPy are required for the
 plotter.
 
+For an expected mass-plane map at a particular lifetime, `macro/PlotLimits.py`
+accepts `--ctau` in cm and defaults to 10. For example, add `--ctau 50` to make
+the map at 50 cm. Rerun the command once per lifetime; each map is labeled and
+named with its selected cτ.
+
 ### Workflow TLDR;
 - main.cpp is where BFI's are set up
   - load all the necessary bkgs and signals from sample tool

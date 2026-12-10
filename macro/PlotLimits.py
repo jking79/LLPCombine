@@ -172,7 +172,7 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
     mass_label = ", ".join(str(int(mass)) for mass in sorted(set(x)))
     info = (
         rf"$m_{{\tilde{{g}}}}$: {mass_label} GeV" + "\n"
-        + rf"$c\tau$: {ctau} cm" + "\n"
+        + rf"$c\tau$: {ctau:g} cm" + "\n"
         + rf"BR $\gamma$: {brgam}%, BR Z: {100 - brgam}%" + "\n"
         + rf"$L = {float(lumi):.2f}$ fb$^{{-1}}$ (Run 2 + Run 3)"
     )
@@ -198,8 +198,9 @@ def MakeSdMN2N1plot( significance_dict, sig_label, lumi, ctau=10, brgam = 50, ex
         oname += f"_{sig_label}"
     if comp_sig_label is not None and comp_sig_label != "":
         oname += comp_sig_label 
-    if f"_ctau-{ctau}_BR-{brlabel}" not in oname:
-        oname += f"_ctau-{ctau}_BR-{brlabel}"
+    ctau_label = f"{ctau:g}"
+    if f"_ctau-{ctau_label}_BR-{brlabel}" not in oname:
+        oname += f"_ctau-{ctau_label}_BR-{brlabel}"
     plotname = f"{oname}_mSn2n1dM.pdf"
     print("Saving plot as",plotname)
     plt.savefig(plotname)
@@ -618,6 +619,8 @@ parser.add_argument("--map-companion", default=None,
 parser.add_argument("--lumi",help='luminosity',default='424')
 parser.add_argument("--br-gamma", type=int, default=50,
                     help="gamma branching fraction in percent for map labels (default: 50)")
+parser.add_argument("--ctau", type=float, default=10.0,
+                    help="cτ in cm for the mass-plane map (default: 10; rerun with another value for another map)")
 parser.add_argument("--extra", "-e", help="extra text")
 parser.add_argument("--mass-point", "-m", nargs=3, type=int, action='append',
                     metavar=('mGo', 'mN2', 'mN1'),
@@ -680,13 +683,10 @@ if len(ctaus) > 1 and not dobrlimits:
 br = args.br_gamma
 if args.map_companion:
     comp_info = ReadLimits(args.map_companion)
-    comp_dict = comp_info[0]
-    ctau_values = sorted({key[3] for key in significance_dict} | {key[3] for key in comp_dict})
-    for ctau in ctau_values:
-        MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=ctau,
-                        brgam=br, extra_text=extra_text, oname=ofile, comp_info=comp_info)
+    MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=args.ctau,
+                    brgam=br, extra_text=extra_text, oname=ofile, comp_info=comp_info)
 elif len(smass) > 1 and len(n1n2dm) > 1:
-    MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=10,
+    MakeSdMN2N1plot(significance_dict, sig_label, lumi, ctau=args.ctau,
                     brgam=br, extra_text=extra_text, oname=ofile)
 #TODO - wait until we have more mass points for a more fleshed out mass plane
 #turn off for now
