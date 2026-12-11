@@ -64,6 +64,25 @@ fileprocessor = FileProcessor()
 effparser = EfficiencyParser()
 sigs = fileprocessor.GetFiles("SMS_gogoGZ")
 
+
+def validate_skim_input(path):
+    """Require a readable ROOT skim and keep EOS access on ROOT's XRootD URL path."""
+    path = str(path)
+    if path.startswith("/eos/"):
+        raise RuntimeError(
+            f"EOS FUSE input is disabled for {path}; use a root:// XRootD URL instead."
+        )
+    f = ROOT.TFile.Open(path)
+    if not f or f.IsZombie():
+        if f:
+            f.Close()
+        method = "XRootD" if path.startswith("root://") else "ROOT"
+        raise RuntimeError(f"{method} could not open skim input {path}; check the URL and connectivity.")
+    if not f.Get("kuSkimTree"):
+        f.Close()
+        raise RuntimeError(f"Skim input {path} has no kuSkimTree.")
+    f.Close()
+
 def main(args):
     yaml_path = '../config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig_SplitSVDelayedPhoton_4BinDelayedPhoton.yaml'
     if args.compressed:
@@ -99,6 +118,7 @@ def main(args):
     
     #for each signal point
     for sig in sigs:
+        validate_skim_input(sig)
         dmass = GetTotalMassSplit(sig)
         #skip compressed signals (for now)
         if(dmass <= 200) and not args.compressed:

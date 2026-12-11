@@ -27,6 +27,9 @@ try:
 except ImportError:
     gluino_xsec, squark_xsec = {}, {}
 
+Y_AXIS_MIN = 1e-2
+Y_AXIS_MAX = 1e3
+
 
 def safe_name(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", value).strip("_")
@@ -108,9 +111,42 @@ def label_mass(row: dict[str, Any]) -> str:
 def finish_axis(ax: Any, unit: str) -> None:
     ax.set_xscale("log")
     ax.set_yscale("log")
+    ax.set_ylim(Y_AXIS_MIN, Y_AXIS_MAX)
     ax.set_xlabel(r"$c\tau$ [cm]")
     ax.set_ylabel("95% CL upper limit on signal strength r" if unit == "r" else r"95% CL upper limit on $\sigma$ [fb]")
     ax.grid(True, which="both", alpha=0.18)
+
+
+def add_theory_lines(ax: Any, row: dict[str, Any], unit: str) -> None:
+    """Add the SMS production and 6x GMSB reference used by macro/llpresults.py."""
+    signal = str(row.get("signal", ""))
+    mass = row.get("m_parent", row.get("mass", [0])[0])
+    xsec = xsec_fb(signal, mass)
+    if xsec is None:
+        return
+
+    if unit == "r":
+        references = ((1.0, "#1f77b4", "SMS model ($r=1$)"),
+                      (6.0, "#9467bd", "GMSB model ($r=6$)"))
+    else:
+        sparticle = r"$\tilde{g}\tilde{g}$" if signal.startswith("gogo") else r"$\tilde{q}\tilde{q}$"
+        references = ((xsec, "#1f77b4", f"{sparticle} SMS $\\sigma_{{\\rm th}}$"),
+                      (6.0 * xsec, "#9467bd", f"{sparticle} GMSB $\\sigma_{{\\rm th}}$"))
+
+    ymin, ymax = ax.get_ylim()
+    for value, color, label in references:
+        if value > ymax:
+            ax.plot([], [], color=color, linestyle="--", linewidth=1.5,
+                    label=f"{label} (above plotted range)")
+            ax.annotate("", xy=(0.985, 0.995), xytext=(0.985, 0.92), xycoords="axes fraction",
+                        arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.5})
+        elif value < ymin:
+            ax.plot([], [], color=color, linestyle="--", linewidth=1.5,
+                    label=f"{label} (below plotted range)")
+            ax.annotate("", xy=(0.985, 0.005), xytext=(0.985, 0.08), xycoords="axes fraction",
+                        arrowprops={"arrowstyle": "-|>", "color": color, "lw": 1.5})
+        else:
+            ax.axhline(value, color=color, linestyle="--", linewidth=1.5, label=label, zorder=2)
 
 
 def cms_label(ax: Any, row: dict[str, Any]) -> None:
@@ -144,6 +180,7 @@ def plot_brazil(rows: list[dict[str, Any]], output: Path, args: argparse.Namespa
         if any(np.isfinite(x) for x in obs):
             ax.plot(ctaus, obs, color="#d62728", marker="o", linestyle="--", linewidth=1.5, label="Observed")
     finish_axis(ax, args.unit)
+    add_theory_lines(ax, rows[0], args.unit)
     first = rows[0]
     ax.set_title(f"{first.get('signal')} {first.get('br')}\n{label_mass(first)}", pad=26)
     if args.reliability_decisions:
@@ -177,6 +214,7 @@ def plot_median_overlay(
             if valid:
                 ax.plot([p[0] for p in valid], [p[1] for p in valid], marker="o", label=label)
     finish_axis(ax, args.unit)
+    add_theory_lines(ax, rows[0], args.unit)
     ax.set_title(f"{title}\n{label_mass(rows[0])}", pad=26)
     cms_label(ax, rows[0])
     ax.legend(frameon=False, loc="best")
@@ -199,7 +237,7 @@ def make_plots(rows: list[dict[str, Any]], args: argparse.Namespace) -> int:
         run, model, selection, skim, years, br, signal, mass = key
         if args.reliability_decisions and not any(r.get("_reliability_include") is True for r in points):
             continue
-        stem = "_".join(safe_name(str(x)) for x in (run, br, signal, *mass))
+        stem = "_".join(safe_name(str(x)) for x in (model, selection, skim, years, run, br, signal, *mass))
         plot_brazil(points, args.output_dir / f"{stem}_ctau.{args.format}", args)
         count += 1
 
@@ -350,7 +388,8 @@ def main() -> int:
                         help="runCtauLimitScan.py reliability_decisions.json; plots only points marked include=true")
     parser.add_argument("--output-dir", type=Path, default=Path("plots/ctau_limits"))
     parser.add_argument("--format", choices=("pdf", "png"), default="pdf")
-    parser.add_argument("--unit", choices=("r", "fb"), default="r")
+    parser.add_argument("--unit", choices=("r", "fb"), default="r",
+                        help="plot signal strength r (default) or cross section in fb; theory lines follow the unit")
     parser.add_argument("--expected-only", action="store_true", help="omit observed limit curve")
     parser.add_argument("--run", action="append", help="run label filter; repeatable")
     parser.add_argument("--model", action="append", help="model filter (BigGuy/LittleGuy); repeatable")

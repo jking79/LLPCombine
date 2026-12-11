@@ -83,7 +83,7 @@ shape_transfer_fit:
     MixDel_AnchorCR:
       - "MixDel_SR"
     DelPho_BHLateCR:
-      DelPho_NotBHLateSR: 9.8 
+      DelPho_NotBHLateSR: 0.3
 
 # ── ABCD: Ch 2 ──────────────────────────────────────────────────────
 ### need SR/CR in channel names because they need to match the bin names since thats how the CombineHarvester categories are built

@@ -1,0 +1,68 @@
+# Late-time reclassification sidecars
+
+These scripts recalculate the photon-time dependent region flags from the
+continuous per-photon branches in the existing `kuSkimTree`. They read skims
+without changing them and write compact sidecars with one row per original
+entry. The default sidecar contains only the replacement counts and event
+selection flags used by the current BigGuy/LittleGuy adjAmp analysis configs.
+Candidate time/phi branches are optional diagnostics.
+
+Run in the LPC CMSSW environment where `uproot`, `awkward`, `numpy`, and
+PyYAML are available. Generate the input lists directly from the selected
+AnalysisConfig sample keys and `src/SampleTool.cpp`:
+
+```bash
+python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files_validation.txt --max-files 1
+python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files.txt
+```
+
+The limited validation list takes the first data file (`MET16`) as a one-file
+smoke check. The complete list deduplicates the configured data and signal
+files across configs. The current AnalysisConfigs do not specify a background
+MC sample; those are therefore not included. A plain input list has one
+explicit local or `root://` skim path per line; comments beginning with `#`
+are ignored.
+
+First make reference sidecars using the skimmer's current 2.5 boundary. Include
+candidate diagnostics for the reproduction check:
+
+```bash
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_ref25 --late-cut 2.5 --include-diagnostics
+```
+
+Then make a report over every file in the manifest:
+
+```bash
+python3 macro/verifyLateTimeSidecar.py --manifest late_time_sidecars_ref25/sidecar_manifest.json --late-cut 2.5
+```
+
+The report writes JSON and readable text summaries in the reference sidecar
+directory. A nonzero exit code or any mismatched count/flag means the port must
+be corrected before the alternate boundary is used.
+
+After the reference check passes, make compact sidecars at 2.0:
+
+```bash
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p0 --late-cut 2.0
+```
+
+The producer writes `sidecar_manifest.json`, mapping each input skim to its
+sidecar. Branches are named with a `latecut_2p0_` prefix; for example,
+`latecut_2p0_passNPhoGe1SelectionLateNotBHTightIsoSR`. The `_source_entry`
+branch records the source row number, so a consumer must preserve the exact
+per-file entry ordering when joining the sidecar. Output names include a hash
+of the source path to avoid collisions between identically named files.
+
+The updated `bfi.py` accepts the manifest, attaches each sidecar to the
+matching skim as a ROOT friend tree, and redirects supported timing-dependent
+branches in the existing AnalysisConfig to their `latecut_<cut>_` sidecar
+branches. Use a separate output directory so the existing BFI JSON is kept:
+
+```bash
+python3 macro/bfi.py --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json --threads 8 --batch 8 -o json_latecut2p0 config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+```
+
+The manifest must cover every configured data, background, and signal skim
+file. A one-file sidecar list is only for the initial sidecar reproduction
+check, not for a full-config BFI run. The sidecar mode uses a separate cache
+namespace based on the manifest and sidecar file state.

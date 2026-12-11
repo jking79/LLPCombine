@@ -295,7 +295,13 @@ int main(int argc, char* argv[]) {
 	int total_failed = 0;
 	
 	for (const auto& config_file : options.config_files) {
-		int result = ProcessSingleConfig(config_file, options);
+		int result = 0;
+		try {
+			result = ProcessSingleConfig(config_file, options);
+		} catch (const std::exception& e) {
+			std::cerr << "Error processing " << config_file << ": " << e.what() << std::endl;
+			result = 1;
+		}
 		if (result == 0) {
 			total_processed++;
 		} else {

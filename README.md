@@ -76,6 +76,13 @@ to limits, not masked closure FitDiagnostics. Combine stages require the active 
 environment. The Python BFI reads sample keys and file paths from this checkout's
 `src/SampleTool.cpp`.
 
+EOS skim inputs in the SampleTool use explicit `root://cmseos.fnal.gov//store/...`
+URLs and are read by ROOT over XRootD; this repository does not enumerate skim
+wildcards or use the `/eos` FUSE mount. Failed remote opens or missing trees now
+stop BFI with the affected URL in the error. On LPC, use the CMSSW environment
+that provides ROOT's XRootD support (and `xrdfs` for the wildcard-based readers
+in LLPStandardPlots).
+
 Older `LifetimeEff.py`, `RunAndCollectLimits.py`, and `limit_tools.py` versions are retained as
 `*_legacy.py`. The coworker's `SampleTool.cpp` and validation-config changes were not imported;
 they change sample paths and selections and need a separate review for the AdjAmp/v54 workflow.

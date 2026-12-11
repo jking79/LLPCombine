@@ -56,6 +56,12 @@ Show what would be written and what is / is not in the cache (no ROOT needed):
 
     python3 macro/bfi.py --dry-run --source-ctau 50 --target-ctau 30 CONFIG.yaml
 
+Use post-skim alternate timing selections from a sidecar manifest (the output
+directory must be separate from the original BFI JSONs):
+
+    python3 macro/bfi.py --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json \\
+        -o json_latecut2p0 config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+
 Validate against a JSON made by BFI.x:
 
     python3 macro/bfi.py -o json_py/ --compare json/ --source-ctau 50 --target-ctau 30 CONFIG.yaml
@@ -106,6 +112,44 @@ SIGNAL_CACHE_VERSION = 2
 SIGNAL_META_VERSION = 1
 # format of the <name>.signorm.json sidecar of each BFI JSON (see the module docstring)
 SIGNAL_NORM_VERSION = 1
+SIDECAR_ALIAS = "lateTimeSidecar"
+SIDECAR_OUTPUT_FIELDS = frozenset([
+    "nblNonpromptPhotons", "nblPromptPhotons",
+    "passNPhoGe1SelectionEarlyBeamHaloCR",
+    "passNPhoGe1SelectionLateBeamHaloCR",
+    "passNPhoGe1SelectionEarlyNotBHCR",
+    "passNPhoGe1SelectionEarlyMedIsoCR",
+    "passNPhoGe1SelectionLateMedIsoCR",
+    "passNPhoGe1SelectionEarlyTightIsoCR",
+    "passNPhoGe1SelectionLateNotBHTightIsoSR",
+    "passNPhoGe1SelectionCompEarlyBeamHaloCR",
+    "passNPhoGe1SelectionCompLateBeamHaloCR",
+    "passNPhoGe1SelectionCompEarlyNotBHCR",
+    "passNPhoGe1SelectionCompEarlyMedIsoCR",
+    "passNPhoGe1SelectionCompLateMedIsoCR",
+    "passNPhoGe1SelectionCompEarlyTightIsoCR",
+    "passNPhoGe1SelectionCompLateNotBHTightIsoSR",
+    "passNPhoGe1SelectionLateSignal",
+    "passNPhoGe1SelectionEarlyBeamHaloValCR",
+    "passNPhoGe1SelectionLateBeamHaloValCR",
+    "passNPhoGe1SelectionEarlyNotBHValCR",
+    "passNPhoGe1SelectionEarlyMedIsoValCR",
+    "passNPhoGe1SelectionLateMedIsoValCR",
+    "passNPhoGe1SelectionEarlyTightIsoValCR",
+    "passNPhoGe1SelectionLateNotBHTightIsoValSR",
+    "passNPhoEq1SelectionPromptMedIsoCR",
+    "passNPhoEq2SelectionPromptMedIsoCR",
+    "passNPhoEq2SelectionCompPromptMedIsoCR",
+    "passNPhoEq1SelectionPromptTightIsoSR",
+    "passNPhoEq2SelectionPromptTightIsoSR",
+    "passNPhoEq2SelectionCompPromptTightIsoSR",
+    "passNPhoEq1SelectionPromptMedIsoValCR",
+    "passNPhoEq2SelectionPromptMedIsoValCR",
+    "passNPhoEq2SelectionCompPromptMedIsoValCR",
+    "passNPhoEq1SelectionPromptTightIsoValSR",
+    "passNPhoEq2SelectionPromptTightIsoValSR",
+    "passNPhoEq2SelectionCompPromptTightIsoValSR",
+])
 BLIND_YIELD = 1e-12  # BFI.x value for blinded SR data
 # FastSim ntuples carry no HLT decision (all Trigger_* false): same substitution as
 # BuildFitInput::FilterRegions in BFI.x
@@ -626,6 +670,89 @@ def load_config(path, assume_yes=False):
     return cfg
 
 
+def sidecar_cut_prefix(late_cut):
+    token = ("%.6g" % float(late_cut)).replace("-", "m").replace(".", "p")
+    return "latecut_" + token + "_"
+
+
+def _path_aliases(path):
+    """Matching forms for source paths from SampleTool and sidecar manifests."""
+    values = {str(path)}
+    if not str(path).startswith("root://"):
+        values.add(os.path.abspath(os.path.expanduser(str(path))))
+        values.add(os.path.normpath(str(path)))
+    return values
+
+
+def load_sidecar_manifest(path):
+    with open(path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    if manifest.get("format_version") != 1 or manifest.get("tree_name") != TREE_NAME:
+        raise ValueError("%s is not a supported late-time sidecar manifest" % path)
+    late_cut = float(manifest["late_time_cut"])
+    prefix = sidecar_cut_prefix(late_cut)
+    files = {}
+    identity = []
+    manifest_dir = os.path.dirname(os.path.abspath(path))
+    for item in manifest.get("inputs", []):
+        source = str(item["source"])
+        side = str(item["sidecar"])
+        if not side.startswith("root://") and not os.path.isabs(side):
+            side = os.path.abspath(os.path.join(manifest_dir, side))
+        for alias in _path_aliases(source):
+            if alias in files and files[alias] != side:
+                raise ValueError("source path %s maps to more than one sidecar" % source)
+            files[alias] = side
+        stat_info = None
+        if not side.startswith("root://"):
+            if not os.path.isfile(side):
+                raise ValueError("sidecar file is missing: %s" % side)
+            stat = os.stat(side)
+            stat_info = [stat.st_size, getattr(stat, "st_mtime_ns", int(stat.st_mtime * 1e9))]
+        identity.append([source, side, int(item.get("entries", -1)), stat_info])
+    if not files:
+        raise ValueError("sidecar manifest %s contains no source/sidecar pairs" % path)
+    identity.sort(key=lambda item: item[0])
+    namespace = hashlib.sha1(json.dumps([late_cut, identity], sort_keys=True).encode()).hexdigest()[:16]
+    return {"manifest_path": os.path.abspath(path), "late_cut": late_cut, "prefix": prefix,
+            "files": files, "namespace": namespace, "records": manifest.get("inputs", [])}
+
+
+def _sidecar_path(source, sidecar):
+    for alias in _path_aliases(source):
+        if alias in sidecar["files"]:
+            return sidecar["files"][alias]
+    raise ValueError("no sidecar in %s for configured input %s" %
+                     (sidecar["manifest_path"], source))
+
+
+def apply_sidecar_cuts(cfg, sidecar):
+    """Rewrite skimmer-produced timing flags to this manifest's sidecar columns."""
+    fields = set()
+    bins = []
+    for old_bin in cfg.bins:
+        new_cuts = []
+        for cut in old_bin.cuts:
+            updated = cut
+            for name in sorted(SIDECAR_OUTPUT_FIELDS, key=len, reverse=True):
+                if re.search(r"\b" + re.escape(name) + r"\b", updated):
+                    fields.add(name)
+                    updated = re.sub(r"\b" + re.escape(name) + r"\b",
+                                     "bfiLate_" + name, updated)
+            new_cuts.append(updated)
+        bins.append(BinConfig(old_bin.name, new_cuts))
+    if not fields:
+        raise ValueError("--sidecar-manifest was provided, but this config does not use any supported "
+                         "late-time selection fields")
+    cfg.bins = bins
+    required_columns = sorted(fields)
+    for record in sidecar["records"]:
+        side_path = _sidecar_path(record["source"], sidecar)
+        if not side_path.startswith("root://") and not os.path.isfile(side_path):
+            raise ValueError("sidecar file is missing: %s" % side_path)
+    return required_columns
+
+
 # ============================================================================
 # Sample catalog (single source of truth: MasterDict in src/SampleTool.cpp)
 # ============================================================================
@@ -1015,14 +1142,17 @@ class YieldCache(object):
 class SignalCache(object):
     """file -> {valid, {cut hash: ndarray (N,4) of [evtFillWgt, Xa_ctau, Xb_ctau, kind]}}."""
 
-    def __init__(self, cache_dir, enabled=True, refresh=False, recheck_invalid=False):
+    def __init__(self, cache_dir, enabled=True, refresh=False, recheck_invalid=False, namespace=None):
         self.dir, self.enabled, self.refresh = cache_dir, enabled, refresh
         self.recheck_invalid = recheck_invalid  # forget cached "invalid file" verdicts, validate again
+        self.namespace = namespace
         self.mem = {}
 
     def _path(self, f):
-        return os.path.join(self.dir, "sig_%s.npz"
-                            % _sha(str(CACHE_VERSION), "sig%d" % SIGNAL_CACHE_VERSION, f)[:20])
+        parts = (str(CACHE_VERSION), "sig%d" % SIGNAL_CACHE_VERSION, f)
+        if self.namespace:
+            parts += (self.namespace,)
+        return os.path.join(self.dir, "sig_%s.npz" % _sha(*parts)[:20])
 
     def entry(self, f):
         if f in self.mem:
@@ -1056,8 +1186,10 @@ class SignalCache(object):
 
     # -- per-file metadata (sCrossSection, nTotEvts): only the .signorm.json sidecars need it ----------------
     def _meta_path(self, f):
-        return os.path.join(self.dir, "sigmeta_%s.json"
-                            % _sha(str(CACHE_VERSION), "meta%d" % SIGNAL_META_VERSION, f)[:20])
+        parts = (str(CACHE_VERSION), "meta%d" % SIGNAL_META_VERSION, f)
+        if self.namespace:
+            parts += (self.namespace,)
+        return os.path.join(self.dir, "sigmeta_%s.json" % _sha(*parts)[:20])
 
     def meta(self, f):
         """{"xsec_pb": .., "nTotEvts": ..} of signal file f, or None if not read yet."""
@@ -1131,6 +1263,7 @@ _PROGRESS_CPP = r"""
 #include <chrono>
 #include <cstdio>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "TFile.h"
@@ -1156,9 +1289,15 @@ unsigned long long CountEntries(const std::vector<std::string> &files, const std
    ROOT::TThreadExecutor pool; // shares the implicit-MT pool (a different size only warns)
    auto one = [&tree](const std::string &path) -> unsigned long long {
       std::unique_ptr<TFile> f(TFile::Open(path.c_str()));
-      if (!f || f->IsZombie())
+      if (!f || f->IsZombie()) {
+         if (path.rfind("root://", 0) == 0)
+            throw std::runtime_error("XRootD open failed for " + path +
+                                     "; check EOS connectivity and credentials");
          return 0;
+      }
       auto t = f->Get<TTree>(tree.c_str());
+      if (!t && path.rfind("root://", 0) == 0)
+         throw std::runtime_error("XRootD input " + path + " has no tree " + tree);
       return t ? t->GetEntries() : 0;
    };
    auto sum = [](const std::vector<unsigned long long> &v) {
@@ -1257,9 +1396,11 @@ class RDFBackend(object):
     as the '(a) && (b) && ...' expression BFI.x builds).
     """
 
-    def __init__(self, threads=0):
+    def __init__(self, threads=0, sidecar=None, sidecar_fields=None):
         import ROOT
         self.ROOT = ROOT
+        self.sidecar = sidecar
+        self.sidecar_fields = sorted(set(sidecar_fields or []))
         ROOT.gROOT.SetBatch(True)
         if threads != 1:
             if threads > 0:
@@ -1269,6 +1410,7 @@ class RDFBackend(object):
         self._typed_sum = True
         self._progress = False
         self._pending = []   # (entries, Count handle) of every frame booked since the last run()
+        self._frames = []    # keep source and friend TChains alive until their RDF event loops finish
         try:
             ROOT.gInterpreter.Declare(_PROGRESS_CPP)
             self._progress = hasattr(ROOT, "bfi_progress")
@@ -1279,6 +1421,34 @@ class RDFBackend(object):
 
     # -- helpers ------------------------------------------------------------
     def _frame(self, files):
+        if self.sidecar:
+            chain = self.ROOT.TChain(TREE_NAME)
+            friend = self.ROOT.TChain(TREE_NAME)
+            for source in files:
+                side = _sidecar_path(source, self.sidecar)
+                if chain.Add(str(source)) == 0:
+                    raise RuntimeError("could not add source skim to TChain: %s" % source)
+                if friend.Add(str(side)) == 0:
+                    raise RuntimeError("could not add sidecar to friend TChain: %s" % side)
+            if chain.GetEntries() != friend.GetEntries():
+                raise RuntimeError("source/friend entry totals differ (%d vs %d) for %d source file(s)"
+                                   % (chain.GetEntries(), friend.GetEntries(), len(files)))
+            if not chain.AddFriend(friend, SIDECAR_ALIAS):
+                raise RuntimeError("could not attach late-time sidecar friend tree")
+            self._frames.append((chain, friend))
+            df = self.ROOT.RDataFrame(chain)
+            for name in self.sidecar_fields:
+                df = df.Define("bfiLate_" + name,
+                               "%s.%s%s" % (SIDECAR_ALIAS, self.sidecar["prefix"], name))
+            if self._progress:
+                vec = self.ROOT.std.vector("string")()
+                for f in files:
+                    vec.push_back(f)
+                n = int(self.ROOT.bfi_progress.CountEntries(vec, TREE_NAME))
+                cnt = df.Count()
+                self.ROOT.bfi_progress.Attach(cnt, max(1000, min(100000, n // 500)))
+                self._pending.append((n, cnt))
+            return df
         vec = self.ROOT.std.vector("string")()
         for f in files:
             vec.push_back(f)
@@ -1317,24 +1487,85 @@ class RDFBackend(object):
         """Branch/leaf names of TREE_NAME in `path`, or None if it cannot be read (left to later warnings)."""
         f = self.ROOT.TFile.Open(path)
         if not f or f.IsZombie():
+            if str(path).startswith("root://"):
+                raise RuntimeError(
+                    "XRootD open failed for %s; check the XRootD client, credentials, "
+                    "and EOS availability. No /eos FUSE fallback is used." % path
+                )
             return None
         try:
             t = f.Get(TREE_NAME)
             if not t:
+                if str(path).startswith("root://"):
+                    raise RuntimeError("XRootD input %s has no tree %s" % (path, TREE_NAME))
                 return None
-            return set(b.GetName() for b in t.GetListOfBranches()) | \
+            names = set(b.GetName() for b in t.GetListOfBranches()) | \
                 set(l.GetName() for l in t.GetListOfLeaves())
+        finally:
+            f.Close()
+        if not self.sidecar:
+            return names
+        side_path = _sidecar_path(path, self.sidecar)
+        sf = self.ROOT.TFile.Open(side_path)
+        if not sf or sf.IsZombie():
+            raise RuntimeError("could not open sidecar %s for source %s" % (side_path, path))
+        try:
+            st = sf.Get(TREE_NAME)
+            if not st:
+                raise RuntimeError("sidecar %s has no tree %s" % (side_path, TREE_NAME))
+            source_entries = int(self._entry_count(path))
+            side_entries = int(st.GetEntries())
+            if source_entries != side_entries:
+                raise RuntimeError("source/friend entry counts differ for %s (%d vs %d)"
+                                   % (path, source_entries, side_entries))
+            index_branch = self.sidecar["prefix"] + "source_entry"
+            if not st.GetBranch(index_branch):
+                raise RuntimeError("sidecar %s has no alignment branch %s" % (side_path, index_branch))
+            for entry, expected in ((0, 0), (max(0, side_entries - 1), max(0, side_entries - 1))):
+                if side_entries and st.GetEntry(entry) <= 0:
+                    raise RuntimeError("could not read sidecar alignment entry %d in %s" % (entry, side_path))
+                leaf = st.GetLeaf(index_branch)
+                if side_entries and (not leaf or int(leaf.GetValue()) != expected):
+                    raise RuntimeError("sidecar source-entry alignment is invalid at entry %d in %s" %
+                                       (entry, side_path))
+            side_names = set(b.GetName() for b in st.GetListOfBranches())
+            missing = [self.sidecar["prefix"] + name for name in self.sidecar_fields
+                       if self.sidecar["prefix"] + name not in side_names]
+            if missing:
+                raise RuntimeError("sidecar %s lacks required branches: %s" %
+                                   (side_path, ", ".join(missing)))
+            names.update("bfiLate_" + name for name in self.sidecar_fields)
+            return names
+        finally:
+            sf.Close()
+
+    def _entry_count(self, path):
+        f = self.ROOT.TFile.Open(path)
+        if not f or f.IsZombie():
+            raise RuntimeError("could not open source skim %s" % path)
+        try:
+            t = f.Get(TREE_NAME)
+            if not t:
+                raise RuntimeError("source skim %s has no tree %s" % (path, TREE_NAME))
+            return t.GetEntries()
         finally:
             f.Close()
 
     def signal_valid(self, path):
         f = self.ROOT.TFile.Open(path)
         if not f or f.IsZombie():
+            if str(path).startswith("root://"):
+                raise RuntimeError(
+                    "XRootD open failed for %s; check the XRootD client, credentials, "
+                    "and EOS availability. No /eos FUSE fallback is used." % path
+                )
             warn("Signal file %s could not be opened. Skipping (not cached, retried next run)..." % path)
             return None  # possibly transient (xrootd): must not be cached as invalid
         try:
             t = f.Get(CONFIG_TREE_NAME)
             if not t:
+                if str(path).startswith("root://"):
+                    raise RuntimeError("XRootD input %s has no %s" % (path, CONFIG_TREE_NAME))
                 warn("Signal file %s has no %s. Skipping..." % (path, CONFIG_TREE_NAME))
                 return False
             t.GetEntry(0)
@@ -1351,11 +1582,19 @@ class RDFBackend(object):
         None if the file cannot be read (not cached: retried next run)."""
         f = self.ROOT.TFile.Open(path)
         if not f or f.IsZombie():
+            if str(path).startswith("root://"):
+                raise RuntimeError(
+                    "XRootD open failed for %s; check the XRootD client, credentials, "
+                    "and EOS availability. No /eos FUSE fallback is used." % path
+                )
             warn("Signal file %s could not be opened to read its cross section" % path)
             return None
         try:
             t = f.Get(CONFIG_TREE_NAME)
             if not t or t.GetEntries() == 0:
+                if str(path).startswith("root://"):
+                    raise RuntimeError("XRootD input %s has no readable %s entries" %
+                                       (path, CONFIG_TREE_NAME))
                 return None
             t.GetEntry(0)
             return {"xsec_pb": float(getattr(t, "sCrossSection")), "nTotEvts": float(getattr(t, "nTotEvts"))}
@@ -1377,10 +1616,17 @@ class RDFBackend(object):
         """sMCType == 2 in the skim's config tree (same test as BFI.x LoadSig_KeyValue)."""
         f = self.ROOT.TFile.Open(path)
         if not f or f.IsZombie():
+            if str(path).startswith("root://"):
+                raise RuntimeError(
+                    "XRootD open failed for %s; check the XRootD client, credentials, "
+                    "and EOS availability. No /eos FUSE fallback is used." % path
+                )
             return False
         try:
             t = f.Get(CONFIG_TREE_NAME)
             if not t or not t.GetBranch("sMCType"):
+                if str(path).startswith("root://") and not t:
+                    raise RuntimeError("XRootD input %s has no %s" % (path, CONFIG_TREE_NAME))
                 return False
             t.GetEntry(0)
             return int(t.sMCType) == 2
@@ -1433,6 +1679,7 @@ class RDFBackend(object):
         finally:
             if bar:
                 bar.Stop(ok)
+            self._frames = []
 
 
 # ============================================================================
@@ -1442,18 +1689,22 @@ class RDFBackend(object):
 class Unit(object):
     """One cached input: a background file, a signal file or a data key (chain of files)."""
 
-    def __init__(self, kind, name, files, hashes):
+    def __init__(self, kind, name, files, hashes, cache_namespace=None):
         self.kind, self.name, self.files = kind, name, files
         self.hashes = hashes  # cut hashes this input is needed for
-        self.id = _sha(kind, TREE_NAME, ",".join(sorted(files)))
+        if cache_namespace:
+            self.id = _sha(kind, TREE_NAME, ",".join(sorted(files)), cache_namespace)
+        else:
+            self.id = _sha(kind, TREE_NAME, ",".join(sorted(files)))
         self.desc = "%s %s" % (kind, name)
 
 
 class Inputs(object):
     """Everything the config needs to read, independent of any ctau/BR point."""
 
-    def __init__(self, cfg, catalog, lumi, unblind):
+    def __init__(self, cfg, catalog, lumi, unblind, cache_namespace=None):
         self.cfg, self.lumi, self.unblind = cfg, lumi, unblind
+        self.cache_namespace = cache_namespace
         bins = OrderedDict((b.name, b) for b in cfg.bins)
         self.bins = bins
         self.cuts_by_hash = OrderedDict((b.hash, b.cuts) for b in cfg.bins)
@@ -1465,7 +1716,7 @@ class Inputs(object):
                 print("Bkg: %s not found ... skipping ..." % key)
                 continue
             for i, f in enumerate(catalog[key]):
-                self.bkg_units.append(Unit("bkg", "%s_%d" % (key, i), [f], set(all_hashes)))
+                self.bkg_units.append(Unit("bkg", "%s_%d" % (key, i), [f], set(all_hashes), cache_namespace))
 
         if not cfg.mc_closure:
             for key in cfg.data:
@@ -1476,7 +1727,7 @@ class Inputs(object):
                 need = set(b.hash for b in cfg.bins
                            if should_add_to_bin(resolve_bin_split(b.name), yr)
                            and (unblind or "SR" not in b.name))
-                self.data_units.append(Unit("data", key, catalog[key], need))
+                self.data_units.append(Unit("data", key, catalog[key], need, cache_namespace))
 
         by_file = OrderedDict()  # signal file -> Unit (union of needed bins over its subkeys)
         for key in cfg.signals:
@@ -1494,7 +1745,7 @@ class Inputs(object):
                 need = set(b.hash for b in cfg.bins
                            if should_add_to_bin(resolve_bin_split(b.name), proc_year))
                 if f not in by_file:
-                    by_file[f] = Unit("sig", subkey, [f], set())
+                    by_file[f] = Unit("sig", subkey, [f], set(), cache_namespace)
                 by_file[f].hashes |= need
                 other = self.sig_units.get(subkey)
                 if other is not None and other[0].files[0] != f:
@@ -1969,6 +2220,9 @@ def build_parser():
                    help="C++ file whose MasterDict defines the sample keys")
     p.add_argument("--samples-json", default=None,
                    help="JSON {key: [files]} that adds to / overrides the SampleTool samples")
+    p.add_argument("--sidecar-manifest", default=None,
+                   help="attach late-time reclassification friend trees from makeLateTimeSidecars.py; "
+                        "supported skimmer timing fields in CONFIG are redirected to these branches")
     p.add_argument("--compare", default=None, metavar="REF",
                    help="reference BFI.x JSON (or a directory of same-named JSONs) to compare against; "
                         "must not be the file that would be written, use -o")
@@ -1989,7 +2243,15 @@ def run_config(config_path, args, backend_factory=None):
         raise ValueError("%s is a JSON file, but CONFIG must be the AnalysisConfig YAML. "
                          "To compare with a BFI.x JSON use: bfi.py --compare REF.json CONFIG.yaml"
                          % config_path)
+    sidecar = load_sidecar_manifest(args.sidecar_manifest) if args.sidecar_manifest else None
+    if sidecar and not args.output_dir:
+        raise ValueError("--sidecar-manifest requires an explicit -o/--output-dir to keep the alternate-cut "
+                         "BFI JSON separate from existing results")
     cfg = load_config(config_path, assume_yes=args.yes)
+    sidecar_fields = apply_sidecar_cuts(cfg, sidecar) if sidecar else []
+    if sidecar:
+        log("Using late-time sidecars: cut %.6g, %d alternate selection branch(es)"
+            % (sidecar["late_cut"], len(sidecar_fields)))
     lumi = args.luminosity if args.luminosity > 0 else cfg.luminosity
     output_dir = args.output_dir or cfg.output_dir
     points = plan_points(cfg, args, output_dir)
@@ -2010,10 +2272,22 @@ def run_config(config_path, args, backend_factory=None):
         return 0
 
     catalog = load_sample_catalog(args.sample_tool, args.samples_json)
-    inputs = Inputs(cfg, catalog, lumi, args.unblind)
+    inputs = Inputs(cfg, catalog, lumi, args.unblind,
+                    cache_namespace=sidecar["namespace"] if sidecar else None)
+    if sidecar:
+        required_files = set()
+        units = inputs.bkg_units + inputs.data_units + [item[0] for item in inputs.sig_files.values()]
+        for unit in units:
+            required_files.update(unit.files)
+        missing_sidecars = [path for path in sorted(required_files)
+                            if not any(alias in sidecar["files"] for alias in _path_aliases(path))]
+        if missing_sidecars:
+            raise ValueError("sidecar manifest does not cover %d configured input file(s), e.g. %s"
+                             % (len(missing_sidecars), ", ".join(missing_sidecars[:5])))
     ycache = YieldCache(args.cache_dir, enabled=not args.no_cache, refresh=args.refresh_cache)
     scache = SignalCache(args.cache_dir, enabled=not args.no_cache, refresh=args.refresh_cache,
-                        recheck_invalid=args.recheck_invalid)
+                        recheck_invalid=args.recheck_invalid,
+                        namespace=sidecar["namespace"] if sidecar else None)
 
     if args.dry_run or cfg.dry_run:
         total = inputs.count(inputs.bkg_units + inputs.data_units)
@@ -2035,7 +2309,7 @@ def run_config(config_path, args, backend_factory=None):
 
         def backend_factory():
             if not holder:
-                holder.append(RDFBackend(args.threads))
+                holder.append(RDFBackend(args.threads, sidecar=sidecar, sidecar_fields=sidecar_fields))
             return holder[0]
 
     if not args.no_preflight:

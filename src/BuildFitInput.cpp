@@ -1,6 +1,19 @@
 #include "BuildFitInput.h"
 #include <TSystem.h>
+#include <memory>
 #include <regex>
+#include <stdexcept>
+
+namespace {
+void ValidateInputFile(const std::string& path, const std::string& treeName){
+	std::unique_ptr<TFile> file(TFile::Open(path.c_str()));
+	if(!file || file->IsZombie())
+		throw std::runtime_error("Could not open ROOT input " + path +
+			". Check XRootD/EOS connectivity and the file URL; no FUSE fallback is used.");
+	if(!file->Get<TTree>(treeName.c_str()))
+		throw std::runtime_error("ROOT input " + path + " has no tree " + treeName);
+}
+}
 
 BuildFitInput::BuildFitInput(){
 	std::cout<<"Now just between us girls.... \n";
@@ -10,16 +23,19 @@ void BuildFitInput::LoadBkg_KeyValue( std::string key, stringlist bkglist, doubl
 	//RDF df("kuSkimTree", bkglist);
 	for( unsigned int i=0; i< bkglist.size(); i++){
 		std::string subkey = key+"_"+std::to_string(i);
-
-		ROOT::RDataFrame df("kuSkimTree", bkglist[i]);
-		_base_rdf_BkgDict[subkey] = std::make_unique<RNode>(df);
-		
 		//also make the event weight branch here while we have the correct bkg file
 		float sumEvtWgt{};
 		float xsec{};
 		//float sums =0.;
-		TFile* f = TFile::Open(bkglist[i].c_str());
+		std::unique_ptr<TFile> f(TFile::Open(bkglist[i].c_str()));
+		if(!f || f->IsZombie())
+			throw std::runtime_error("Could not open ROOT input " + bkglist[i] +
+				". Check XRootD/EOS connectivity and the file URL; no FUSE fallback is used.");
+		if(!f->Get<TTree>("kuSkimTree"))
+			throw std::runtime_error("ROOT input " + bkglist[i] + " has no tree kuSkimTree");
 		TTree* configTree = (TTree*)f->Get("kuSkimConfigTree");
+		if(!configTree)
+			throw std::runtime_error("ROOT input " + bkglist[i] + " has no tree kuSkimConfigTree");
 		configTree->SetBranchAddress("sumEvtWgt", &sumEvtWgt);
 		configTree->SetBranchAddress("sCrossSection", &xsec);
 		configTree->GetEntry(0);
@@ -35,11 +51,13 @@ void BuildFitInput::LoadBkg_KeyValue( std::string key, stringlist bkglist, doubl
 		//save the weight for error propagation later
 		bkg_evtwt[subkey] = wt;
 		//auto tempdf = df.Define("evtwt", std::to_string(wt));
+		ROOT::RDataFrame df("kuSkimTree", bkglist[i]);
 		auto tempdf = df.Define("evtwt", "evtFillWgt * "+std::to_string(Lumi) );
 		auto tempdf2 = tempdf.Define("evtwt2", "evtwt*evtwt");	
 
 		//cast to RNode with uniqueptr
 		rdf_BkgDict[subkey] = std::make_unique<RNode>(tempdf2);
+		_base_rdf_BkgDict[subkey] = std::make_unique<RNode>(df);
 		f->Close();
 		
 	}
@@ -75,6 +93,8 @@ cout << "subkey " << subkey << endl;
 		
 	}
 	*/
+	for(const auto& path : datalist)
+		ValidateInputFile(path, "kuSkimTree");
 	ROOT::RDataFrame df("kuSkimTree", datalist);
 	_base_rdf_DataDict[key] = std::make_unique<RNode>(df);
 	double wt{};
@@ -111,17 +131,15 @@ void BuildFitInput::LoadSig_KeyValue( std::string key, stringlist siglist, doubl
 		int ntot{};
 		float xsec{};
 		//float sums =0.;
-		TFile* f = TFile::Open(siglist[i].c_str());
+		std::unique_ptr<TFile> f(TFile::Open(siglist[i].c_str()));
 		if(!f || f->IsZombie()){
-			cout << "Signal file " << siglist[i] << " could not be opened. Skipping..." << endl;
-			if(f) f->Close();
-			continue;
+			throw std::runtime_error("Signal ROOT input could not be opened: " + siglist[i]);
 		}
+		if(!f->Get<TTree>("kuSkimTree"))
+			throw std::runtime_error("Signal ROOT input " + siglist[i] + " has no kuSkimTree");
 		TTree* configTree = (TTree*)f->Get("kuSkimConfigTree");
 		if(!configTree){
-			cout << "Signal file " << siglist[i] << " has no kuSkimConfigTree. Skipping..." << endl;
-			f->Close();
-			continue;
+			throw std::runtime_error("Signal ROOT input " + siglist[i] + " has no kuSkimConfigTree");
 		}
 		configTree->SetBranchAddress("nTotEvts", &ntot);//cross section is genweight!!
 		configTree->SetBranchAddress("sCrossSection", &xsec);
