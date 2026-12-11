@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Collect this checkout's limit, significance, GOF, and sparse-bin products.
 
-This is intentionally separate from the imported macro/llpresults.py.  It reads
-the limits JSON written by RunAndCollectLimits.py and the summary JSON written
-by runSignificanceAndGOF.py, using a small YAML manifest to associate files and
-record their analysis provenance.
+This is intentionally separate from the imported macro/llpresults.py. It reads
+the limits JSON written by RunAndCollectLimits.py, point-level products from
+runSignificanceAndGOF.py, and optional model-level validation GoF summaries
+from runValidationGOF.py, using a YAML manifest to associate files and record
+analysis provenance.
 
     python3 macro/llpresults_local.py list config/llpresults_local.yaml
     python3 macro/llpresults_local.py table config/llpresults_local.yaml --csv results.csv
@@ -74,10 +75,10 @@ def read_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         if label in labels:
             raise ValueError(f"Duplicate run label in manifest: {label}")
         labels.add(label)
-        for key in ("limits", "gof", "datacards", "bfi_json", "analysis_config", "fit_config", "fit_diagnostics"):
+        for key in ("limits", "gof", "validation_gof", "datacards", "bfi_json", "analysis_config", "fit_config", "fit_diagnostics"):
             resolved = resolve_path(base, entry.get(key))
             if resolved is not None:
-                if key in ("limits", "gof", "bfi_json", "analysis_config", "fit_config", "fit_diagnostics") and not resolved.is_file():
+                if key in ("limits", "gof", "validation_gof", "bfi_json", "analysis_config", "fit_config", "fit_diagnostics") and not resolved.is_file():
                     raise FileNotFoundError(f"{label}: {key} file not found: {resolved}")
                 if key == "datacards" and not resolved.is_dir():
                     raise FileNotFoundError(f"{label}: datacard directory not found: {resolved}")
@@ -88,6 +89,7 @@ def read_manifest(path: Path) -> tuple[dict[str, Any], list[dict[str, Any]]]:
 
 def normalize_run(entry: dict[str, Any]) -> dict[str, Any]:
     records: dict[tuple[str, str], dict[str, Any]] = {}
+    validation_gof: dict[str, Any] | None = None
     if entry.get("limits"):
         limits_path: Path = entry["limits"]
         limit_data = json.loads(limits_path.read_text())
@@ -146,15 +148,50 @@ def normalize_run(entry: dict[str, Any]) -> dict[str, Any]:
                     row[name] = raw[name]
             row["gof_summary"] = str(gof_path)
 
-    rows = sorted(records.values(), key=lambda r: (r["signal"], r["br"], r["mass"], r["ctau"]))
+    if entry.get("validation_gof"):
+        validation_gof_path: Path = entry["validation_gof"]
+        validation_summary = json.loads(validation_gof_path.read_text())
+        if (not isinstance(validation_summary, dict)
+                or validation_summary.get("schema") != "llpcombine-validation-background-only-gof"
+                or validation_summary.get("schema_version") != 1):
+            raise ValueError(f"Unsupported validation GoF summary schema: {validation_gof_path}")
+        if entry.get("model") and validation_summary.get("model") != entry["model"]:
+            raise ValueError(
+                f"{validation_gof_path}: model {validation_summary.get('model')!r} does not match "
+                f"manifest model {entry['model']!r}"
+            )
+        result = validation_summary.get("result") or {}
+        validation_gof = {
+            "model": validation_summary.get("model"),
+            "selection": validation_summary.get("selection"),
+            "status": result.get("status"),
+            "background_only": validation_summary.get("background_only"),
+            "signal_strength": validation_summary.get("signal_strength"),
+            "representative_signal_point": validation_summary.get("representative_signal_point"),
+            "observed_statistic": result.get("observed_statistic"),
+            "p_value": result.get("p_value"),
+            "tail_toys": result.get("tail_toys"),
+            "valid_toys": result.get("valid_toys"),
+            "requested_toys": result.get("requested_toys"),
+            "seed": result.get("seed"),
+            "plot": result.get("plot"),
+            "errors": result.get("errors", []),
+            "summary": str(validation_gof_path),
+            "settings": validation_summary.get("gof_settings"),
+            "background_consistency": validation_summary.get("background_consistency"),
+        }
+
+    rows = sorted(records.values(), key=lambda r: (r["signal"], r["br"], r["mass"], r["ctau_cm"]))
     return {
         "label": str(entry["label"]),
         "metadata": {key: entry.get(key) for key in (
             "model", "selection", "skim_set", "years", "br", "signal", "lumi_fb",
-            "analysis_config", "fit_config", "datacards", "fit_diagnostics", "limits", "gof", "bfi_json",
+            "analysis_config", "fit_config", "datacards", "fit_diagnostics", "limits", "gof",
+            "validation_gof", "bfi_json",
         )},
         "gof_settings": summary_meta.get("gof_settings") if summary_meta else None,
         "significance_settings": summary_meta.get("significance_settings") if summary_meta else None,
+        "validation_gof": validation_gof,
         "records": rows,
     }
 
@@ -228,6 +265,13 @@ def list_runs(runs: list[dict[str, Any]]) -> int:
         if settings:
             print(f"  GOF: {settings.get('algorithm')}; {settings.get('requested_toys_per_point')} frequentist toys; "
                   f"seed {settings.get('seed')}")
+        model_gof = run.get("validation_gof")
+        if model_gof:
+            print(f"  Validation background-only GoF: p={model_gof.get('p_value')}; "
+                  f"t={model_gof.get('observed_statistic')}; "
+                  f"toys={model_gof.get('valid_toys')}/{model_gof.get('requested_toys')}; "
+                  f"r={((model_gof.get('signal_strength') or {}).get('value'))} frozen; "
+                  f"card={model_gof.get('representative_signal_point')}")
     return 0
 
 

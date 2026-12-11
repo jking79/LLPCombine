@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run expected significance and saturated goodness-of-fit over a datacard set.
+"""Run expected significance and optional saturated goodness-of-fit over a datacard set.
 
 Usage from LLPCombine (inside the CMSSW/Combine environment):
     python3 runSignificanceAndGOF.py datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears
@@ -289,12 +289,12 @@ def write_summaries(output_dir: Path, rows: list[dict[str, Any]], args: argparse
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run expected significance and saturated GOF on every datacard in a set."
+        description="Run expected significance and optional saturated GOF on every datacard in a set."
     )
     parser.add_argument("datacard_dir", type=Path, help="one point directory or a datacard-set directory")
     parser.add_argument(
-        "--products", default="significance,gof",
-        help="comma-separated products to run: significance,gof (default: both)",
+        "--products", default="significance",
+        help="comma-separated products to run: significance,gof (default: significance only)",
     )
     parser.add_argument("--n-toys", type=int, default=1000, help="GOF toys per signal point (default: 1000)")
     parser.add_argument("--seed", type=int, default=12456, help="GOF toy seed (default: 12456)")

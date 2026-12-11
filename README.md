@@ -139,29 +139,62 @@ python3 runSignificanceAndGOF.py datacards_BigGuy_NonCompressed_FullRegions_vAdj
 python3 runSignificanceAndGOF.py datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears --products significance
 ```
 
-By default it runs both expected significance (`Significance -t -1
---expectSignal=1`) and a saturated GOF test. The GOF toy distribution uses
-frequentist toys; the observed saturated statistic is compared with the right
-tail of that distribution. The reported finite-toy p-value uses the
-plus-one estimate `(N_tail + 1) / (N_toys + 1)`, so it cannot be exactly zero.
-The GOF test leaves the signal strength floating, following Combine's default.
+By default it runs expected significance (`Significance -t -1
+--expectSignal=1`) only. The saturated per-point GOF remains available as an
+explicit diagnostic with `--products significance,gof` or `--products gof`.
+That GOF uses frequentist toys, compares the observed saturated statistic with
+the toy right tail, and reports the finite-toy estimate `(N_tail + 1) /
+(N_toys + 1)`. It leaves signal strength floating, following Combine's
+default. Use `runValidationGOF.py` below for the model-level background-only
+validation GoF.
 
-Each point receives uniquely named ROOT outputs, logs, and a
-`gof_saturated.pdf`. A set-level `significance_gof_summary.json` and `.csv`
-collect the expected significance, observed GOF statistic, GOF p-value, and
-the toy settings. The JSON includes a schema version and optional provenance;
+Each requested product receives a uniquely named ROOT output and log. When
+per-point GOF is requested, the script also writes `gof_saturated.pdf`. The
+set-level `significance_gof_summary.json` and `.csv` record whichever products
+were selected. The JSON includes a schema version and optional provenance;
 pass `--analysis-label`, `--analysis-config`, `--fit-config`, and `--skim-set`
 to record those values. Existing ROOT outputs are reused; pass `--force` to
 rerun them. Choose either or both products with `--products significance,gof`;
-use `--seed` to change the GOF toy seed.
+use `--seed` to change the optional per-point GOF toy seed.
+
+### One background-only validation GoF per model
+
+For the validation-region goodness-of-fit result, run one test for BigGuy and
+one for LittleGuy. `runValidationGOF.py` selects one explicit signal-point card
+as a carrier for the shared validation likelihood, checks that the observations
+and background model match across every card in that model's grid, and fixes
+the signal strength to `r=0` for both the observed statistic and frequentist
+toys. It uses the ordinary unmasked validation cards; the `all_validation`
+mask belongs to the held-out closure fits and is not used here.
+
+From LLPCombine in the LPC CMSSW/Combine environment:
+
+```bash
+python3 runValidationGOF.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --signal-point gogoGZ_2300_1300_1000_10 --dry-run
+python3 runValidationGOF.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --signal-point gogoGZ_2300_1300_1000_10
+python3 runValidationGOF.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --signal-point gogoGZ_2300_1300_1000_10 --dry-run
+python3 runValidationGOF.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --signal-point gogoGZ_2300_1300_1000_10
+```
+
+Each invocation runs one observed test and one toy ensemble (1000 toys by
+default). Use `--n-toys` and `--seed` to configure the ensemble. The script
+writes its ROOT files and logs beside the representative card, and a model-level
+PDF, JSON, and CSV summary in the validation card-set directory. The background
+equivalence audit is required by default; `--skip-background-check` is an
+explicit override. These two tests provide the model-level validation GoF
+result. Continue to use `runSignificanceAndGOF.py --products significance` if
+expected significance is wanted for every signal point.
 
 ### Local result collection and cτ limit curves
 
 `macro/llpresults_local.py` leaves the imported `macro/llpresults.py` intact.
 It reads current `RunAndCollectLimits.py` JSON and optional
-`runSignificanceAndGOF.py` summaries, joins records by signal point, and can
-write inventory, tables, or normalized JSON. The example manifest shows the
-current vAdjAmp BigGuy/LittleGuy full and validation sets:
+`runSignificanceAndGOF.py` summaries, joins those records by signal point, and
+can also include the model-level validation GoF summaries from
+`runValidationGOF.py`. Set `validation_gof` on each Validation run in the YAML
+manifest after the corresponding summary exists; it remains separate from the
+SMS point rows. The example manifest shows the current vAdjAmp BigGuy/LittleGuy
+full and validation sets:
 
 ```bash
 cp config/llpresults_local.example.yaml config/llpresults_local.yaml

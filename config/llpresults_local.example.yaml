@@ -47,6 +47,8 @@ runs:
     datacards: ../datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears
     analysis_config: ../config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml
     fit_config: ../config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml
+    # Add after running runValidationGOF.py once for BigGuy:
+    # validation_gof: ../datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears/validation_gof_BigGuy_background_only_summary.json
     # gof: ../datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears/significance_gof_summary.json
     # bfi_json: ../json/BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_Z50G50.json
 
@@ -61,5 +63,7 @@ runs:
     datacards: ../datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears
     analysis_config: ../config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml
     fit_config: ../config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml
+    # Add after running runValidationGOF.py once for LittleGuy:
+    # validation_gof: ../datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears/validation_gof_LittleGuy_background_only_summary.json
     # gof: ../datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears/significance_gof_summary.json
     # bfi_json: ../json/LittleGuy_Compressed_Validation_vAdjAmp_AllYears_Z50G50.json
