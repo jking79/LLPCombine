@@ -86,6 +86,29 @@ TIME_OUTPUTS = [
 COMPARE_BRANCHES = COUNT_OUTPUTS + BOOL_OUTPUTS + TIME_OUTPUTS
 
 
+def open_uproot(path, **options):
+    """Open a ROOT file with Uproot's native XRootD source for root:// URLs.
+
+    Uproot's default handler routes root:// through fsspec and therefore needs
+    the separate fsspec-xrootd plugin. LPC has the XRootD Python bindings, so
+    select Uproot's direct XRootD source explicitly instead.
+    """
+    import uproot
+
+    path = str(path)
+    if path.startswith("root://"):
+        try:
+            from uproot.source.xrootd import XRootDSource
+        except ImportError as exc:
+            raise RuntimeError(
+                "Cannot read %s: this Uproot installation lacks its native "
+                "XRootD source. Use the LPC CMSSW Python environment with the "
+                "XRootD Python bindings; fsspec-xrootd is not used." % path
+            ) from exc
+        options["handler"] = XRootDSource
+    return uproot.open(path, **options)
+
+
 def _numpy(x, dtype=None):
     values = ak.to_numpy(ak.fill_none(x, 0)) if isinstance(x, ak.Array) else np.asarray(x)
     return values.astype(dtype, copy=False) if dtype is not None else values

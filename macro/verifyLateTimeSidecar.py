@@ -15,12 +15,12 @@ import numpy as np
 import uproot
 
 from late_time_sidecar import (BOOL_OUTPUTS, COMPARE_BRANCHES, COUNT_OUTPUTS,
-                               TIME_OUTPUTS, TREE_NAME, cut_prefix)
+                               TIME_OUTPUTS, TREE_NAME, cut_prefix, open_uproot)
 
 
 def verify_pair(source_path, sidecar_path, late_cut, step_size):
     prefix = cut_prefix(late_cut)
-    with uproot.open(source_path) as sf, uproot.open(sidecar_path) as cf:
+    with open_uproot(source_path) as sf, uproot.open(sidecar_path) as cf:
         if TREE_NAME not in sf or TREE_NAME not in cf:
             raise ValueError("Both files must contain a %s tree" % TREE_NAME)
         source = sf[TREE_NAME]

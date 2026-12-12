@@ -7,8 +7,10 @@ entry. The default sidecar contains only the replacement counts and event
 selection flags used by the current BigGuy/LittleGuy adjAmp analysis configs.
 Candidate time/phi branches are optional diagnostics.
 
-Run in the LPC CMSSW environment where `uproot`, `awkward`, `numpy`, and
-PyYAML are available. Generate the input lists directly from the selected
+Run in the LPC CMSSW environment where `ROOT`, `uproot`, `awkward`, `numpy`,
+and PyYAML are available. Remote skim reads use Uproot's native XRootD source
+with the installed XRootD Python bindings; the separate `fsspec-xrootd` plugin
+is not required. Generate the input lists directly from the selected
 AnalysisConfig sample keys and `src/SampleTool.cpp`:
 
 ```bash

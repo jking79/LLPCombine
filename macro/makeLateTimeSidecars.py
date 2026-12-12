@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Create small, event-aligned sidecar ROOT files with alternate photon-time flags.
 
-Run in a ROOT/Uproot environment (for example LPC after cmsenv). Inputs are
+Run in the LPC CMSSW environment with Uproot, Awkward, NumPy, and XRootD
+Python bindings. Inputs are
 explicit skim paths; wildcard expansion is intentionally left to the shell or
 an input-list file. Original skims are opened read-only and never copied.
 """
@@ -21,7 +22,8 @@ except ImportError as exc:
     raise SystemExit("This script requires uproot, awkward, and numpy: %s" % exc)
 
 from late_time_sidecar import (BOOL_OUTPUTS, COUNT_OUTPUTS, INPUT_BRANCHES,
-                               TIME_OUTPUTS, TREE_NAME, calculate, cut_prefix)
+                               TIME_OUTPUTS, TREE_NAME, calculate, cut_prefix,
+                               open_uproot)
 
 
 def read_paths(args):
@@ -89,7 +91,7 @@ def main():
             os.remove(temp_path)
         print("[%d/%d] %s" % (index, len(paths), source), flush=True)
         try:
-            with uproot.open(source) as root_file:
+            with open_uproot(source) as root_file:
                 if TREE_NAME not in root_file:
                     raise KeyError("%s has no %s tree" % (source, TREE_NAME))
                 tree = root_file[TREE_NAME]
