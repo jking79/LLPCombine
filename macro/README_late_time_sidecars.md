@@ -49,8 +49,12 @@ python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir l
 ```
 
 The producer writes `sidecar_manifest.json`, mapping each input skim to its
-sidecar. Branches are named with a `latecut_2p0_` prefix; for example,
-`latecut_2p0_passNPhoGe1SelectionLateNotBHTightIsoSR`. The `_source_entry`
+sidecar. A readable, schema-compatible empty skim (such as Run2016B-ver1) gets a
+zero-row sidecar with the normal branch definitions and an ordinary manifest record
+with `entries: 0`. Keep this file in the production list for BFI. Reference
+verification reports empty pairs separately and requires at least one populated
+pair for an overall PASS. Branches at 2.0 are named with a `latecut_2_` prefix; for example,
+`latecut_2_passNPhoGe1SelectionLateNotBHTightIsoSR`. The `_source_entry`
 branch records the source row number, so a consumer must preserve the exact
 per-file entry ordering when joining the sidecar. Output names include a hash
 of the source path to avoid collisions between identically named files.

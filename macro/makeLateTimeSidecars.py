@@ -101,9 +101,6 @@ def main():
                     raise KeyError("%s is missing required branches: %s" %
                                    (source, ", ".join(missing)))
                 entries = int(tree.num_entries)
-                if entries <= 0:
-                    raise RuntimeError("%s has an empty %s tree; refusing to write an empty sidecar" %
-                                       (source, TREE_NAME))
                 branch_types = {cut_prefix(args.late_cut) + "source_entry": "uint64",
                                 cut_prefix(args.late_cut) + "nblNonpromptPhotons": "uint32",
                                 cut_prefix(args.late_cut) + "nblPromptPhotons": "uint32"}

@@ -2276,7 +2276,7 @@ def run_config(config_path, args, backend_factory=None):
                     cache_namespace=sidecar["namespace"] if sidecar else None)
     if sidecar:
         required_files = set()
-        units = inputs.bkg_units + inputs.data_units + [item[0] for item in inputs.sig_files.values()]
+        units = inputs.bkg_units + inputs.data_units + list(inputs.sig_files.values())
         for unit in units:
             required_files.update(unit.files)
         missing_sidecars = [path for path in sorted(required_files)

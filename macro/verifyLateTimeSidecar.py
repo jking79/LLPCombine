@@ -18,7 +18,7 @@ from late_time_sidecar import (BOOL_OUTPUTS, COMPARE_BRANCHES, COUNT_OUTPUTS,
                                TIME_OUTPUTS, TREE_NAME, cut_prefix, open_uproot)
 
 
-def verify_pair(source_path, sidecar_path, late_cut, step_size):
+def verify_pair(source_path, sidecar_path, late_cut, step_size, manifest_entries=None):
     prefix = cut_prefix(late_cut)
     with open_uproot(source_path) as sf, uproot.open(sidecar_path) as cf:
         if TREE_NAME not in sf or TREE_NAME not in cf:
@@ -27,15 +27,12 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
         sidecar = cf[TREE_NAME]
         source_entries = int(source.num_entries)
         sidecar_entries = int(sidecar.num_entries)
-        if source_entries <= 0:
-            raise ValueError("source %s has an empty %s tree; cannot validate an empty sidecar" %
-                             (source_path, TREE_NAME))
-        if sidecar_entries <= 0:
-            raise ValueError("sidecar %s has an empty %s tree; verification cannot pass vacuously" %
-                             (sidecar_path, TREE_NAME))
         if source_entries != sidecar_entries:
             raise ValueError("entry-count mismatch: source=%d sidecar=%d" %
                              (source_entries, sidecar_entries))
+        if manifest_entries is not None and manifest_entries != source_entries:
+            raise ValueError("manifest entries=%s but source has %d: %s" %
+                             (manifest_entries, source_entries, source_path))
         src_names = set(source.keys())
         side_names = set(sidecar.keys())
         expected_sidecar = COUNT_OUTPUTS + BOOL_OUTPUTS
@@ -85,7 +82,7 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
         if start != total:
             raise ValueError("read %d entries, expected %d" % (start, total))
 
-    passed = all(value == 0 for value in mismatch_counts.values())
+    passed = all(value == 0 for value in mismatch_counts.values()) if total else None
     return {
         "source": (str(source_path) if str(source_path).startswith("root://")
                    else os.path.abspath(source_path)),
@@ -94,8 +91,8 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
         "tree": TREE_NAME,
         "late_time_cut": late_cut,
         "entries": total,
-        "entry_alignment": "passed",
-        "compared_branches": comparable,
+        "entry_alignment": "passed" if total else "empty",
+        "compared_branches": comparable if total else [],
         "branches": {
             name: {"mismatches": mismatch_counts[name],
                    "first_mismatch_entries": first_mismatches[name]}
@@ -107,6 +104,9 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
 
 
 def format_report(result):
+    if result["entries"] == 0:
+        return "Source: %s\nSidecar: %s\nEMPTY: both trees have zero entries; schema checked." % (
+            result["source"], result["sidecar"])
     lines = [
         "Source: %s" % result["source"],
         "Sidecar: %s" % result["sidecar"],
@@ -140,30 +140,38 @@ def main():
         if not np.isclose(float(manifest["late_time_cut"]), args.late_cut, rtol=0, atol=1e-9):
             parser.error("manifest cut %.6g differs from --late-cut %.6g" %
                          (float(manifest["late_time_cut"]), args.late_cut))
-        pairs = [(item["source"], item["sidecar"]) for item in manifest["inputs"]]
+        pairs = [(item["source"], item["sidecar"], item["entries"]) for item in manifest["inputs"]]
         report_base = os.path.join(os.path.dirname(os.path.abspath(args.manifest)),
                                    "sidecar_verification_latecut_%s" %
                                    cut_prefix(args.late_cut).split("_")[1])
     else:
         if not args.source or not args.sidecar:
             parser.error("provide SOURCE SIDECAR or --manifest")
-        pairs = [(args.source, args.sidecar)]
+        pairs = [(args.source, args.sidecar, None)]
         report_base = os.path.splitext(args.sidecar)[0] + "_verification"
 
     results = []
-    for i, (source, sidecar) in enumerate(pairs, 1):
+    for i, (source, sidecar, entries) in enumerate(pairs, 1):
         print("[%d/%d] Checking %s" % (i, len(pairs), source), flush=True)
-        results.append(verify_pair(source, sidecar, args.late_cut, args.step_size))
+        results.append(verify_pair(source, sidecar, args.late_cut, args.step_size, entries))
+
+    populated = [item for item in results if item["entries"] > 0]
+    passed = bool(populated) and all(item["passed"] for item in populated)
+    if not populated:
+        interpretation = "No events available to verify."
+    elif passed:
+        interpretation = "All compared branches match for the populated inputs."
+    else:
+        interpretation = "Branch mismatches found in populated inputs."
 
     report = {
         "late_time_cut": args.late_cut,
         "entries_checked": sum(item["entries"] for item in results),
         "files_checked": len(results),
-        "passed": all(item["passed"] for item in results),
+        "files_empty": len(results) - len(populated),
+        "passed": passed,
         "results": results,
-        "interpretation": ("All sidecars reproduce the original skimmer branches."
-                           if all(item["passed"] for item in results) else
-                           "Mismatch found; do not use alternate-cut sidecars until resolved."),
+        "interpretation": interpretation,
     }
     json_path = args.report_json or report_base + ".json"
     text_path = args.report_text or report_base + ".txt"
