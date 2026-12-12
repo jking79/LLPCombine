@@ -1,0 +1,12 @@
+# Generated from these AnalysisConfig sample keys and SampleTool.cpp:
+# data: MET16
+# data: MET17
+# data: MET18
+# data: MET22
+# data: MET23
+# data: MET24
+# data: MET25
+# data: MET26
+# signals: gogoGZ
+# Expanded paths: 1 of 94
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016B-ver1_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root

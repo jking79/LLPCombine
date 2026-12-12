@@ -1,0 +1,105 @@
+# Generated from these AnalysisConfig sample keys and SampleTool.cpp:
+# data: MET16
+# data: MET17
+# data: MET18
+# data: MET22
+# data: MET23
+# data: MET24
+# data: MET25
+# data: MET26
+# signals: gogoGZ
+# Expanded paths: 94 of 94
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016B-ver1_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016C-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016D-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016E-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016F-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016F-UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016G-UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2016H-UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2017B-UL2017_MiniAODv2-v1__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2017C-UL2017_MiniAODv2-v1__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2017D-UL2017_MiniAODv2-v1__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2017E-UL2017_MiniAODv2-v1__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2017F-UL2017_MiniAODv2-v1__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2018A-UL2018_MiniAODv2_GT36-v1__SVHPM100_MiniAODv2_v34__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2018B-UL2018_MiniAODv2_GT36-v1__SVHPM100_MiniAODv2_v34__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2018C-UL2018_MiniAODv2_GT36-v1__SVHPM100_MiniAODv2_v34__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/MET_Run2018D-UL2018_MiniAODv2_GT36-v1__SVHPM100_MiniAODv2_v34__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET_Run2022C-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET_Run2022D-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET_Run2022E-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET_Run2022F-19Dec2023-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET_Run2022G-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET0_Run2023B-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET0_Run2023C-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET0_Run2023D-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET1_Run2023B-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET1_Run2023C-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/PixSeedFix_JetMET1_Run2023D-19Dec2023-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024C-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024D-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024E-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024F-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024G-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024H-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024I-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2024I-MINIv6NANOv15_v2-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024C-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024D-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024E-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024F-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024G-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024H-MINIv6NANOv15-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024I-MINIv6NANOv15-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2024I-MINIv6NANOv15_v2-v2__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2025D-PromptReco-v1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2025D-PromptReco-v1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2025E-PromptReco-v1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2025F-PromptReco-v1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2025Fv2__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2025G-PromptReco-v1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET0_Run2025Cv1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET0_Run2025Cv2__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET0_Run2025E__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET0_Run2025Fv1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET0_Run2025Fv2__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET1_Run2025Cv1__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_JetMET1_Run2025Cv2__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/kucmsntuple_JetMET_R25_SVHPM100_v34_recovery_JetMET0_Run2025G__SVHPM100_v34__rjrskim.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2026B-PromptReco-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET0_Run2026D-PromptReco-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2026B-PromptReco-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/JetMET1_Run2026D-PromptReco-v1__SVHPM100_v34__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p001__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p01__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct3p0__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1600_mN1-1000_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1600_mN1-1000_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1600_mN1-500_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-1600_mN1-500_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2200_mN1-2100_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2200_mN1-2100_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2200_mN1-2150_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2200_mN1-2150_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2250_mN1-2150_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2250_mN1-2150_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2250_mN1-2200_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2300_mN2-2250_mN1-2200_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-1200_mN1-500_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-1200_mN1-500_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2000_mN1-1000_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2000_mN1-1000_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2000_mN1-1500_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2000_mN1-1500_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2400_mN1-2300_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2400_mN1-2300_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2400_mN1-2350_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2400_mN1-2350_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2350_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2350_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
