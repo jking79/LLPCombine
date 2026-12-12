@@ -20,7 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Iterable
@@ -35,6 +35,7 @@ class Analysis:
     label: str
     analysis_config: str
     fit_config: str
+    manifest: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -132,11 +133,14 @@ def output_json_path(analysis: Analysis) -> Path:
 
     output_dir_match = re.search(r"^\s*output_dir:\s*[\"']?([^\"'\s]+)", text, re.M)
     output_dir = output_dir_match.group(1) if output_dir_match else "./json/"
+    if analysis.manifest:
+        output_dir = "json_latecut2p0"
     return ROOT / output_dir / output_name
 
 
 def fit_name(analysis: Analysis) -> str:
-    return yaml_value(ROOT / analysis.fit_config, "fitname")
+    name = yaml_value(ROOT / analysis.fit_config, "fitname")
+    return name + "_latecut2p0" if analysis.manifest else name
 
 
 def card_root(analysis: Analysis) -> Path:
@@ -180,13 +184,16 @@ def check_configs(analyses: Iterable[Analysis]) -> None:
                 raise WorkflowError(f"Missing config: {relative}")
 
 
-def conflicts(workflow: Workflow) -> list[Path]:
+def conflicts(workflow: Workflow, bfi_only: bool, from_bfi: bool) -> list[Path]:
     found: list[Path] = []
     for analysis in workflow.analyses:
-        for path in (output_json_path(analysis), card_root(analysis)):
+        paths = [] if from_bfi else [output_json_path(analysis)]
+        if not bfi_only:
+            paths.append(card_root(analysis))
+        for path in paths:
             if path.exists():
                 found.append(path)
-        if workflow.kind == "full" and limits_json(analysis).exists():
+        if not bfi_only and workflow.kind == "full" and limits_json(analysis).exists():
             found.append(limits_json(analysis))
     return found
 
@@ -250,6 +257,9 @@ def run_analysis(
     force: bool,
     threads: int,
     batch: int,
+    bfi_only: bool,
+    from_bfi: bool,
+    dry_run: bool,
 ) -> None:
     print(f"\n=== {analysis.label} ({workflow.skim_version}, {workflow.kind}) ===")
     json_path = output_json_path(analysis)
@@ -267,6 +277,8 @@ def run_analysis(
             str(batch),
             analysis.analysis_config,
         ]
+        if analysis.manifest:
+            bfi_command.extend(["--sidecar-manifest", str(analysis.manifest), "-o", str(json_path.parent)])
         bf_command = [
             sys.executable,
             "macro/bf.py",
@@ -275,17 +287,31 @@ def run_analysis(
             "--BFI",
             str(json_path),
         ]
+        if analysis.manifest:
+            bf_command.extend(["--extra", "latecut2p0"])
     else:
         bfi_command = [str(ROOT / str(workflow.bfi_binary)), "--verbosity", "2", analysis.analysis_config]
         bf_command = [str(ROOT / "BF.x"), "--BFI", str(json_path), "--config", analysis.fit_config]
 
-    run_logged(
-        f"{analysis.label} BFI",
-        bfi_command,
-        log_dir / f"{analysis.label}_BFI.log",
-    )
+    if dry_run:
+        if not from_bfi:
+            print(" ", " ".join(bfi_command))
+        print("  BFI JSON:", json_path.relative_to(ROOT))
+        if not bfi_only:
+            print(" ", " ".join(bf_command))
+            print("  python3 runFitDiagnostics.py", fit_root.relative_to(ROOT))
+            if workflow.kind == "full":
+                print(f"  python3 macro/RunAndCollectLimits.py --directory {fit_root.relative_to(ROOT)}/ --signal {SIGNAL}")
+                print("  limits JSON:", limits_json(analysis).relative_to(ROOT))
+        return
+
+    if not from_bfi:
+        run_logged(f"{analysis.label} BFI", bfi_command, log_dir / f"{analysis.label}_BFI.log")
     if not json_path.is_file():
         raise WorkflowError(f"BFI reported success but did not write {json_path}")
+
+    if bfi_only:
+        return
 
     run_logged(
         f"{analysis.label} BF",
@@ -342,16 +368,33 @@ def main() -> int:
         action="store_true",
         help="allow replacing existing JSON/card outputs; BF recreates each signal card directory",
     )
+    parser.add_argument("--sidecar-manifest", type=Path, help="AdjAmp timing sidecars at cut 2.0")
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--bfi-only", action="store_true", help="write BFI JSONs for both analyses and stop")
+    stages.add_argument("--from-bfi", action="store_true", help="start BF from the existing BFI JSONs")
     args = parser.parse_args()
 
     workflow = WORKFLOWS[args.workflow]
-    analyses = workflow.analyses
     try:
+        if args.sidecar_manifest:
+            if not workflow.sample_tool:
+                raise WorkflowError("Sidecars require an AdjAmp workflow")
+            manifest = args.sidecar_manifest.resolve()
+            meta = json.loads(manifest.read_text())
+            if meta.get("late_time_cut") != 2.0 or meta.get("format_version") != 1 or meta.get("tree_name") != "kuSkimTree":
+                raise WorkflowError("Expected a format-1 kuSkimTree manifest with late_time_cut 2.0")
+            workflow = replace(workflow, key=workflow.key + "_latecut2p0",
+                               analyses=tuple(replace(a, manifest=manifest) for a in workflow.analyses))
+        analyses = workflow.analyses
+        if args.from_bfi and not args.dry_run:
+            for a in analyses:
+                if not output_json_path(a).is_file():
+                    raise WorkflowError(f"Missing BFI input: {output_json_path(a)}")
         check_configs(analyses)
-        if not args.dry_run:
+        if not args.dry_run and not args.bfi_only:
             check_tools(workflow)
 
-        existing = conflicts(workflow)
+        existing = conflicts(workflow, args.bfi_only, args.from_bfi)
         if existing and not args.force and not args.dry_run:
             listing = "\n  ".join(str(path.relative_to(ROOT)) for path in existing)
             raise WorkflowError(
@@ -369,30 +412,8 @@ def main() -> int:
                 for path in existing:
                     print(f"  {path.relative_to(ROOT)}")
             for analysis in analyses:
-                json_path = output_json_path(analysis)
-                fit_root = card_root(analysis)
-                print(f"\n{analysis.label}:")
-                if workflow.sample_tool:
-                    print(
-                        f"  {sys.executable} macro/bfi.py --sample-tool {workflow.sample_tool} "
-                        f"--threads {args.threads} --batch {args.batch} {analysis.analysis_config}"
-                    )
-                    bf_plan = (
-                        f"{sys.executable} macro/bf.py --fit {analysis.fit_config} "
-                        f"--BFI {json_path.relative_to(ROOT)}"
-                    )
-                else:
-                    print(f"  ./{workflow.bfi_binary} --verbosity 2 {analysis.analysis_config}")
-                    bf_plan = f"./BF.x --BFI {json_path.relative_to(ROOT)} --config {analysis.fit_config}"
-                print(f"  output JSON: {json_path.relative_to(ROOT)}")
-                print(f"  {bf_plan}")
-                print(f"  python3 runFitDiagnostics.py {fit_root.relative_to(ROOT)}")
-                if workflow.kind == "full":
-                    print(
-                        f"  python3 macro/RunAndCollectLimits.py --directory "
-                        f"{fit_root.relative_to(ROOT)}/ --signal {SIGNAL}"
-                    )
-                    print(f"  limits JSON: {limits_json(analysis).relative_to(ROOT)}")
+                run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
+                             args.bfi_only, args.from_bfi, True)
             print("\nDry run only; no outputs were created.")
             return 0
 
@@ -401,10 +422,11 @@ def main() -> int:
         log_dir.mkdir(parents=True, exist_ok=False)
         print(f"Logs: {log_dir.relative_to(ROOT)}")
         for analysis in analyses:
-            run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch)
+            run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
+                         args.bfi_only, args.from_bfi, False)
         print("\nWorkflow completed successfully.")
         return 0
-    except (WorkflowError, OSError) as exc:
+    except (WorkflowError, OSError, json.JSONDecodeError) as exc:
         print(f"Workflow stopped: {exc}", file=sys.stderr)
         return 1
 

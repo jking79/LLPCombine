@@ -3,6 +3,7 @@
 /my_datacards/
 /limits/
 /json/
+/json_latecut2p0/
 *.root
 combine_logger.out
 bfi_*.log

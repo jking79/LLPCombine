@@ -72,3 +72,19 @@ The manifest must cover every configured data, background, and signal skim
 file. A one-file sidecar list is only for the initial sidecar reproduction
 check, not for a full-config BFI run. The sidecar mode uses a separate cache
 namespace based on the manifest and sidecar file state.
+
+For the 94-input AdjAmp production, check the completed manifest on LPC, then
+use the sidecar-aware workflow. Each invocation processes BigGuy and LittleGuy.
+
+```bash
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p0 --late-cut 2.0 --check-manifest
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json --bfi-only
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json --from-bfi
+```
+
+Use `-ValidateComboAdjAmp` for the validation configs. Omit both stage flags
+to run through all stages. BFI writes to `json_latecut2p0/`, BF appends
+`_latecut2p0` to the datacard directory, and the full-region limit summary
+inherits that tag. Add `--dry-run` to preview the workflow commands.
+`--from-bfi` uses the existing JSONs in the selected output directory; rerun
+BFI if the input sidecars or analysis selections have changed.

@@ -94,6 +94,8 @@ def main():
     parser.add_argument("--xrootd-timeout", type=int, metavar="SECONDS",
                         help="override the native XRootD request timeout")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-manifest", action="store_true",
+                      help="check manifest completeness and local sidecar trees, then exit")
     mode.add_argument("--resume", action="store_true",
                       help="check completed sidecars in the manifest and continue with the next input")
     mode.add_argument("--overwrite", action="store_true",
@@ -105,9 +107,10 @@ def main():
     if args.xrootd_timeout is not None and args.xrootd_timeout <= 0:
         parser.error("--xrootd-timeout must be positive")
     paths = read_paths(args)
-    os.makedirs(args.output_dir, exist_ok=True)
+    if not args.check_manifest:
+        os.makedirs(args.output_dir, exist_ok=True)
     manifest_path = os.path.join(args.output_dir, "sidecar_manifest.json")
-    if os.path.exists(manifest_path) and not (args.resume or args.overwrite):
+    if os.path.exists(manifest_path) and not (args.check_manifest or args.resume or args.overwrite):
         parser.error("manifest exists; use --resume, a fresh output directory, or --overwrite")
 
     manifest = {
@@ -121,6 +124,17 @@ def main():
         "inputs": [],
     }
     branch_types = output_schema(args.late_cut, args.include_diagnostics)
+    if args.check_manifest:
+        saved = resume_manifest(manifest_path, manifest, paths, branch_types)
+        records = saved["inputs"]
+        if len(records) != len(paths):
+            parser.error("incomplete manifest: %d of %d inputs" % (len(records), len(paths)))
+        print("Manifest OK: %d sidecars; %d total entries" %
+              (len(records), sum(row["entries"] for row in records)))
+        for row in records:
+            if row["entries"] == 0:
+                print("Empty:", row["source"])
+        return 0
     if args.resume and os.path.exists(manifest_path):
         manifest = resume_manifest(manifest_path, manifest, paths, branch_types)
         print("Reusing %d completed sidecars" % len(manifest["inputs"]), flush=True)
