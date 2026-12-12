@@ -25,9 +25,17 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
             raise ValueError("Both files must contain a %s tree" % TREE_NAME)
         source = sf[TREE_NAME]
         sidecar = cf[TREE_NAME]
-        if source.num_entries != sidecar.num_entries:
+        source_entries = int(source.num_entries)
+        sidecar_entries = int(sidecar.num_entries)
+        if source_entries <= 0:
+            raise ValueError("source %s has an empty %s tree; cannot validate an empty sidecar" %
+                             (source_path, TREE_NAME))
+        if sidecar_entries <= 0:
+            raise ValueError("sidecar %s has an empty %s tree; verification cannot pass vacuously" %
+                             (sidecar_path, TREE_NAME))
+        if source_entries != sidecar_entries:
             raise ValueError("entry-count mismatch: source=%d sidecar=%d" %
-                             (source.num_entries, sidecar.num_entries))
+                             (source_entries, sidecar_entries))
         src_names = set(source.keys())
         side_names = set(sidecar.keys())
         expected_sidecar = COUNT_OUTPUTS + BOOL_OUTPUTS
@@ -47,7 +55,7 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
         mismatch_counts = {name: 0 for name in comparable}
         first_mismatches = {name: [] for name in comparable}
         max_abs_diff = {name: 0.0 for name in comparable if name in TIME_OUTPUTS}
-        total = int(source.num_entries)
+        total = source_entries
         start = 0
         src_iter = source.iterate(expressions=comparable, step_size=step_size, library="np")
         side_iter = sidecar.iterate(expressions=side_fields, step_size=step_size, library="np")
@@ -79,8 +87,10 @@ def verify_pair(source_path, sidecar_path, late_cut, step_size):
 
     passed = all(value == 0 for value in mismatch_counts.values())
     return {
-        "source": os.path.abspath(source_path),
-        "sidecar": os.path.abspath(sidecar_path),
+        "source": (str(source_path) if str(source_path).startswith("root://")
+                   else os.path.abspath(source_path)),
+        "sidecar": (str(sidecar_path) if str(sidecar_path).startswith("root://")
+                    else os.path.abspath(sidecar_path)),
         "tree": TREE_NAME,
         "late_time_cut": late_cut,
         "entries": total,
