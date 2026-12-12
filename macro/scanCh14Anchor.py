@@ -125,11 +125,31 @@ def summarize(group, values, counts, crossings):
         scan("sv", SV_CUTS, (m >= mass_cut) & (t >= 2), mass_cut, 2, "")
 
 
+def joint_scan(group, values, counts, thresholds):
+    """Count joint selections and find the tightest SV cut up to 800 for each yield goal."""
+    mass, timing, sv = values.T
+    late = timing >= 2
+    for mass_cut in range(2000, -1, -50):
+        selected = np.sort(sv[late & (mass >= mass_cut)])
+        for sv_cut in range(800, -1, -25):
+            count = len(selected) - selected.searchsorted(sv_cut, side="left")
+            counts.append([group, mass_cut, 2, sv_cut, count])
+        for goal in (1, 3, 5, 10):
+            threshold = min(800., selected[-goal]) if len(selected) >= goal else None
+            if threshold is None or threshold < 0:
+                thresholds.append([group, mass_cut, 2, goal, None, None])
+            else:
+                count = len(selected) - selected.searchsorted(threshold, side="left")
+                thresholds.append([group, mass_cut, 2, goal, threshold, count])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--years", type=int, nargs="+", help="select configured years (default: all)")
     parser.add_argument("--local-dir", type=Path, help="read the configured basenames from this directory")
     parser.add_argument("--output-dir", type=Path, help="default: results_private/ch14_anchor_scan_YEARSET")
+    parser.add_argument("--joint-ms-sv", action="store_true",
+                        help="scan mass and SV thresholds together at fixed photon timing >= 2")
     args = parser.parse_args()
     files = configured_data()
     years = sorted(set(args.years or files))
@@ -160,19 +180,33 @@ def main():
     counts, crossings = [], []
     for group, members in groups.items():
         chunks = [chunk for year in members for chunk in by_year[year]]
-        summarize(group, np.concatenate(chunks) if chunks else np.empty((0, 3)), counts, crossings)
+        values = np.concatenate(chunks) if chunks else np.empty((0, 3))
+        if args.joint_ms_sv:
+            joint_scan(group, values, counts, crossings)
+        else:
+            summarize(group, values, counts, crossings)
     tag = "all_years" if set(years) == set(files) else "_".join(map(str, years))
-    out = args.output_dir or ROOT / "results_private" / ("ch14_anchor_scan_" + tag)
+    prefix = "ch14_anchor_joint_" if args.joint_ms_sv else "ch14_anchor_scan_"
+    out = args.output_dir or ROOT / "results_private" / (prefix + tag)
     out.mkdir(parents=True, exist_ok=True)
-    for name, columns, rows in [
+    tables = [
         ("scan_counts", "group scan Ms_min_GeV timing_min sv_min low_lt200 medium_200_lt800 at_or_above_sv_min below_sv_min", counts),
         ("first_event", "group scan fixed_Ms_min_GeV fixed_timing_min fixed_sv_min largest_qualifying_value first_cut_in_scan", crossings),
-        ("input_files", "year path tree_entries", inventory),
-    ]:
+    ]
+    if args.joint_ms_sv:
+        tables = [
+            ("joint_counts", "group Ms_min_GeV timing_min sv_min anchor_events", counts),
+            ("joint_thresholds", "group Ms_min_GeV timing_min requested_events tightest_sv_min anchor_events", crossings),
+        ]
+    tables.append(("input_files", "year path tree_entries", inventory))
+    for name, columns, rows in tables:
         with (out / (name + ".csv")).open("w", newline="") as handle:
             writer = csv.writer(handle)
             writer.writerow(columns.split())
             writer.writerows(rows)
+    if args.joint_ms_sv:
+        print(f"Joint counts and threshold tables: {out}")
+        return
     for group, axis, mass, timing, sv, low, medium, high, below in counts:
         if axis == "mass" and mass == 2000:
             print(f"{group:8} nominal anchor: {high} high, {medium} medium, {low} low")
