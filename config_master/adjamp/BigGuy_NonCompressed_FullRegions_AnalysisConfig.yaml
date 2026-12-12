@@ -74,8 +74,9 @@ DelayedBin11: &DelayedBin11
     #  - "(rjr_Ms[0] >= 2000)"
     #  - "(rjr_Rs[0] >= 0.3)"
 
+# Ch13/Ch14 normalization anchors use this complete kinematic selection.
 SVDelayedBin00: &SVDelayedBin00
-  - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
+  - "((rjr_Ms[0] >= 1800) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
 SVDelayedBin01: &SVDelayedBin01
   - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.3))"
 
@@ -683,7 +684,6 @@ bins:
     cuts:
       - *baseline_cuts
       - *Cleaning
-      - *kin
       - *SVgeHad1_CR
       - *geq1LateSignalPhotons
       - *SVDelayedBin00
@@ -700,7 +700,6 @@ bins:
     cuts:
       - *baseline_cuts
       - *Cleaning
-      - *kin
       - *SVgeHad1_SR
       - *geq1LateSignalPhotons
       - *SVDelayedBin00
