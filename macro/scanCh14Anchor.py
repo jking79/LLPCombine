@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Scan the adjAmp BigGuy Ch14 control anchor in collision data.
+
+Only 0.15 <= Rs < 0.30 enters the scans. All three use the compressed overlap
+veto and the timing scan's conservative veto for the hadronic-SV-only SR.
+Writes cumulative counts and exact first-event thresholds under results_private.
+"""
+import argparse
+import csv
+import re
+from collections import defaultdict
+from pathlib import Path
+
+import awkward as ak
+import numpy as np
+
+from late_time_sidecar import EARLY_TIME_CUT, TREE_NAME, open_uproot
+from makeLateTimeInputList import config_samples, load_catalog
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = ROOT / "config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml"
+TRIGGERS = ["Trigger_PFMET120_PFMHT120_IDTight", "Trigger_PFMET120_PFMHT120_IDTight_PFHT60",
+            "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight", "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight_PFHT60"]
+SV_FLAGS = ["passNHadGe1SelectionLowDxySigValCR", "passNHadGe1SelectionMidDxySigValSR",
+            "passNHadGe1SelectionHighDxySigSR"]
+BRANCHES = TRIGGERS + SV_FLAGS + [
+    "rjr_Ms", "rjr_Rs", "rjrPTS", "selCMet", "Flag_MetFilters", "Flag_hemVeto",
+    "rjrIsr_PtIsr", "rjrIsr_nSVisObjects", "rjrIsr_RIsr", "SV_nLeptonic",
+    "HadronicSV_dxySig", "HadronicSV_passHadronicID", "baseLinePhoton_WTimeSig",
+    "baseLinePhoton_isoANNScore", "baseLinePhoton_beamHaloCNNScore", "passNPhoGe1SelectionLateSignal",
+]
+TIME_CUTS = [2.5, 2, 1.75, 1.5, 1.25, 1, .75, .5, .25, 0, -.5, -1, -1.5, -2, -2.5]
+SV_CUTS = [800, 700, 600, 500, 450, 400, 350, 300, 250, 200, 175, 150, 125, 100, 75, 50, 25, 0]
+
+
+def configured_data():
+    catalog = load_catalog(ROOT / "src/SampleTool.cpp")
+    files = {}
+    for kind, key in config_samples(CONFIG):
+        if kind != "data":
+            continue
+        if not re.fullmatch(r"MET\d{2}", key) or not catalog.get(key):
+            raise ValueError(f"Unrecognized or empty data sample: {key}")
+        files[2000 + int(key[3:])] = catalog[key]
+    paths = [p for group in files.values() for p in group]
+    if not paths or len(set(paths)) != len(paths):
+        raise ValueError("Missing or duplicate configured data files")
+    return files
+
+
+def first(vector):
+    return ak.fill_none(ak.firsts(vector), -999)
+
+
+def anchor_values(a):
+    """Return mass, largest accepted timing cut, and maximum ID-passing SV significance."""
+    rs = first(a.rjr_Rs)
+    mass = first(a.rjr_Ms)
+    pts = first(a.rjrPTS)
+    trigger = np.logical_or.reduce([ak.to_numpy(a[name]) == 1 for name in TRIGGERS])
+    compressed = (a.rjrIsr_PtIsr > 300) & (a.rjrIsr_nSVisObjects > 0) & (a.rjrIsr_RIsr >= .6)
+    selected = ((rs >= .15) & (rs < .30) & (mass >= 0) & np.isfinite(mass)
+                & (pts >= 0) & (pts < 200) & (a.selCMet > 150) & (a.Flag_MetFilters == 1)
+                & (a.Flag_hemVeto == 0) & trigger & ~compressed & (a.SV_nLeptonic == 0))
+    a = a[selected]
+    mass = mass[selected]
+    times = a.baseLinePhoton_WTimeSig
+    original_nonprompt = ak.any((times < EARLY_TIME_CUT) | (times >= 2.5), axis=1)
+    safe = ~((a[SV_FLAGS[2]] == 1) & (mass >= 2600) & ~original_nonprompt)
+    a, mass, times = a[safe], mass[safe], times[safe]
+
+    if not ak.all(ak.num(a.HadronicSV_dxySig) == ak.num(a.HadronicSV_passHadronicID)):
+        raise ValueError("Misaligned hadronic SV branches")
+    sigs = a.HadronicSV_dxySig[a.HadronicSV_passHadronicID == 1]
+    sv = ak.to_numpy(ak.fill_none(ak.max(sigs, axis=1), -np.inf))
+    has_sv = ak.to_numpy(ak.num(sigs) > 0)
+    for flag, band in zip(SV_FLAGS, [sv < 200, (sv >= 200) & (sv < 800), sv >= 800]):
+        if not np.array_equal(ak.to_numpy(a[flag]) == 1, has_sv & band):
+            raise ValueError(f"Reconstructed displacement disagrees with {flag}")
+
+    iso, bh = a.baseLinePhoton_isoANNScore, a.baseLinePhoton_beamHaloCNNScore
+    if not ak.all((ak.num(times) == ak.num(iso)) & (ak.num(times) == ak.num(bh))):
+        raise ValueError("Misaligned photon branches")
+    times = times[(iso >= .91) & (bh <= .18523645)]
+    # The sidecar chooses the first nonprompt candidate. An early candidate
+    # blocks all subsequent ones at every scanned late cut (cut >= -2.5).
+    index = ak.local_index(times)
+    first_early = ak.where(ak.any(times < EARLY_TIME_CUT, axis=1),
+                           ak.fill_none(ak.firsts(index[times < EARLY_TIME_CUT]), 0), ak.num(times))
+    eligible = times[index < first_early[:, None]]
+    timing = ak.to_numpy(ak.fill_none(ak.max(eligible, axis=1), -np.inf))
+    if not np.array_equal(timing >= 2.5, ak.to_numpy(a.passNPhoGe1SelectionLateSignal) == 1):
+        raise ValueError("Timing reconstruction disagrees with the stored 2.5 flag")
+    keep = has_sv & (timing >= EARLY_TIME_CUT)
+    if not np.all(np.isfinite(sv[keep]) & np.isfinite(timing[keep])):
+        raise ValueError("Nonfinite anchor observable")
+    return np.column_stack((ak.to_numpy(mass)[keep], timing[keep], sv[keep]))
+
+
+def summarize(group, values, counts, crossings):
+    m, t, s = values.T
+    def scan(axis, grid, fixed, mass_cut, time_cut, sv_cut):
+        x = {"mass": m, "timing": t, "sv": s}[axis]
+        # Include the nominal threshold even when a qualifying event lies above the scan start.
+        passed = fixed & (x >= min(grid))
+        if axis != "sv":
+            passed &= s >= 800
+        peak = float(np.max(x[passed])) if np.any(passed) else None
+        start = min(peak, max(grid)) if peak is not None else None
+        crossings.append([group, axis, mass_cut, time_cut, sv_cut, peak, start])
+        for cut in sorted(set(grid) | ({start} if start is not None else set()), reverse=True):
+            selected = fixed & (x >= cut)
+            if axis == "sv":
+                low, medium, high = "", "", int(selected.sum())
+            else:
+                low = int(np.count_nonzero(selected & (s < 200)))
+                medium = int(np.count_nonzero(selected & (s >= 200) & (s < 800)))
+                high = int(np.count_nonzero(selected & (s >= 800)))
+            counts.append([group, axis, cut if axis == "mass" else mass_cut,
+                           cut if axis == "timing" else time_cut, cut if axis == "sv" else sv_cut,
+                           low, medium, high, int(fixed.sum()) - high if axis == "sv" else low + medium])
+    scan("mass", range(0, 2001, 100), t >= 2, "", 2, 800)
+    for mass_cut in [2000, 1800, 0]:
+        scan("timing", TIME_CUTS, m >= mass_cut, mass_cut, "", 800)
+        scan("sv", SV_CUTS, (m >= mass_cut) & (t >= 2), mass_cut, 2, "")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--years", type=int, nargs="+", help="select configured years (default: all)")
+    parser.add_argument("--local-dir", type=Path, help="read the configured basenames from this directory")
+    parser.add_argument("--output-dir", type=Path, help="default: results_private/ch14_anchor_scan_YEARSET")
+    args = parser.parse_args()
+    files = configured_data()
+    years = sorted(set(args.years or files))
+    if not set(years) <= set(files):
+        parser.error(f"Configured years: {sorted(files)}")
+    by_year = defaultdict(list)
+    inventory = []
+    for year in years:
+        for i, url in enumerate(files[year], 1):
+            path = str(args.local_dir / Path(url).name) if args.local_dir else url
+            print(f"{year} [{i}/{len(files[year])}] {path}", flush=True)
+            try:
+                with open_uproot(path) as root:
+                    tree = root[TREE_NAME]
+                    entries = tree.num_entries
+                    if entries:
+                        for arrays in tree.iterate(BRANCHES, step_size=100000, library="ak"):
+                            by_year[year].append(anchor_values(arrays))
+                    inventory.append([year, path, entries])
+            except Exception as exc:
+                raise SystemExit(f"Scan failed on {path}: {exc}") from exc
+
+    groups = {str(y): [y] for y in years}
+    for run, members in [("Run2", [y for y in files if y <= 2018]),
+                         ("Run3", [y for y in files if y >= 2022]), ("Combined", list(files))]:
+        if members and set(members) <= set(years):
+            groups[run] = members
+    counts, crossings = [], []
+    for group, members in groups.items():
+        chunks = [chunk for year in members for chunk in by_year[year]]
+        summarize(group, np.concatenate(chunks) if chunks else np.empty((0, 3)), counts, crossings)
+    tag = "all_years" if set(years) == set(files) else "_".join(map(str, years))
+    out = args.output_dir or ROOT / "results_private" / ("ch14_anchor_scan_" + tag)
+    out.mkdir(parents=True, exist_ok=True)
+    for name, columns, rows in [
+        ("scan_counts", "group scan Ms_min_GeV timing_min sv_min low_lt200 medium_200_lt800 at_or_above_sv_min below_sv_min", counts),
+        ("first_event", "group scan fixed_Ms_min_GeV fixed_timing_min fixed_sv_min largest_qualifying_value first_cut_in_scan", crossings),
+        ("input_files", "year path tree_entries", inventory),
+    ]:
+        with (out / (name + ".csv")).open("w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(columns.split())
+            writer.writerows(rows)
+    for group, axis, mass, timing, sv, low, medium, high, below in counts:
+        if axis == "mass" and mass == 2000:
+            print(f"{group:8} nominal anchor: {high} high, {medium} medium, {low} low")
+    for group, axis, mass, timing, sv, peak, start in crossings:
+        if axis == "mass" or mass == 2000:
+            print(f"{group:8} {axis:7} first cut: {start if start is not None else 'none'}")
+    print(f"Results: {out}")
+
+
+if __name__ == "__main__":
+    main()
