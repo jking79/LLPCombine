@@ -47,6 +47,37 @@ def output_name(path, late_cut):
     return "%s.%s.%s.root" % (basename, prefix, digest)
 
 
+def output_schema(cut, diagnostics):
+    prefix = cut_prefix(cut)
+    fields = {prefix + "source_entry": "uint64"}
+    fields.update({prefix + name: "uint32" for name in COUNT_OUTPUTS})
+    fields.update({prefix + name: "bool" for name in BOOL_OUTPUTS})
+    if diagnostics:
+        fields.update({prefix + name: "float32" for name in TIME_OUTPUTS})
+    return fields
+
+
+def resume_manifest(path, settings, sources, schema):
+    with open(path, encoding="utf-8") as handle:
+        saved = json.load(handle)
+    for key in settings:
+        if key != "inputs" and saved.get(key) != settings[key]:
+            raise ValueError("Cannot resume: manifest setting differs: %s" % key)
+    records = saved["inputs"]
+    if [row["source"] for row in records] != sources[:len(records)]:
+        raise ValueError("Cannot resume: manifest sources do not match the beginning of the input list")
+    for row in records:
+        expected = os.path.join(os.path.dirname(path),
+                                output_name(row["source"], settings["late_time_cut"]))
+        if not os.path.samefile(row["sidecar"], expected):
+            raise ValueError("Cannot resume: unexpected sidecar path for %s" % row["source"])
+        with uproot.open(expected) as root_file:
+            tree = root_file[TREE_NAME]
+            if tree.num_entries != row["entries"] or set(tree.keys()) != set(schema):
+                raise ValueError("Cannot resume: sidecar entry count or branches differ: %s" % expected)
+    return saved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", nargs="*", metavar="INPUT.root",
@@ -60,17 +91,24 @@ def main():
                         help="Uproot chunk size; default: '100 MB'")
     parser.add_argument("--include-diagnostics", action="store_true",
                         help="also store recalculated candidate times/phis for the 2.5 validation pass")
-    parser.add_argument("--overwrite", action="store_true",
+    parser.add_argument("--xrootd-timeout", type=int, metavar="SECONDS",
+                        help="override the native XRootD request timeout")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true",
+                      help="check completed sidecars in the manifest and continue with the next input")
+    mode.add_argument("--overwrite", action="store_true",
                         help="replace sidecars already in the output directory")
     args = parser.parse_args()
 
     if not (-2.5 < args.late_cut < 20):
         parser.error("--late-cut must be finite and greater than -2.5")
+    if args.xrootd_timeout is not None and args.xrootd_timeout <= 0:
+        parser.error("--xrootd-timeout must be positive")
     paths = read_paths(args)
     os.makedirs(args.output_dir, exist_ok=True)
     manifest_path = os.path.join(args.output_dir, "sidecar_manifest.json")
-    if os.path.exists(manifest_path) and not args.overwrite:
-        parser.error("manifest exists; choose a new output directory or pass --overwrite")
+    if os.path.exists(manifest_path) and not (args.resume or args.overwrite):
+        parser.error("manifest exists; use --resume, a fresh output directory, or --overwrite")
 
     manifest = {
         "format_version": 1,
@@ -82,7 +120,12 @@ def main():
         "diagnostic_candidate_branches": args.include_diagnostics,
         "inputs": [],
     }
-    for index, source in enumerate(paths, 1):
+    branch_types = output_schema(args.late_cut, args.include_diagnostics)
+    if args.resume and os.path.exists(manifest_path):
+        manifest = resume_manifest(manifest_path, manifest, paths, branch_types)
+        print("Reusing %d completed sidecars" % len(manifest["inputs"]), flush=True)
+    done = len(manifest["inputs"])
+    for index, source in enumerate(paths[done:], done + 1):
         out_path = os.path.join(args.output_dir, output_name(source, args.late_cut))
         if os.path.exists(out_path) and not args.overwrite:
             raise FileExistsError("sidecar exists: %s (use --overwrite or a fresh output directory)" % out_path)
@@ -91,7 +134,10 @@ def main():
             os.remove(temp_path)
         print("[%d/%d] %s" % (index, len(paths), source), flush=True)
         try:
-            with open_uproot(source) as root_file:
+            options = {}
+            if source.startswith("root://") and args.xrootd_timeout is not None:
+                options["timeout"] = args.xrootd_timeout
+            with open_uproot(source, **options) as root_file:
                 if TREE_NAME not in root_file:
                     raise KeyError("%s has no %s tree" % (source, TREE_NAME))
                 tree = root_file[TREE_NAME]
@@ -101,12 +147,6 @@ def main():
                     raise KeyError("%s is missing required branches: %s" %
                                    (source, ", ".join(missing)))
                 entries = int(tree.num_entries)
-                branch_types = {cut_prefix(args.late_cut) + "source_entry": "uint64",
-                                cut_prefix(args.late_cut) + "nblNonpromptPhotons": "uint32",
-                                cut_prefix(args.late_cut) + "nblPromptPhotons": "uint32"}
-                branch_types.update({cut_prefix(args.late_cut) + name: "bool" for name in BOOL_OUTPUTS})
-                if args.include_diagnostics:
-                    branch_types.update({cut_prefix(args.late_cut) + name: "float32" for name in TIME_OUTPUTS})
                 with uproot.recreate(temp_path, compression=uproot.ZLIB(4)) as output:
                     sidecar = output.mktree(TREE_NAME, branch_types,
                                             title="Late-time reclassification sidecar; cut=%s" % args.late_cut)
