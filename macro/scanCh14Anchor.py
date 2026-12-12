@@ -11,10 +11,9 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-import awkward as ak
+import ROOT as root
 import numpy as np
 
-from late_time_sidecar import EARLY_TIME_CUT, TREE_NAME, open_uproot
 from makeLateTimeInputList import config_samples, load_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,12 +22,6 @@ TRIGGERS = ["Trigger_PFMET120_PFMHT120_IDTight", "Trigger_PFMET120_PFMHT120_IDTi
             "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight", "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight_PFHT60"]
 SV_FLAGS = ["passNHadGe1SelectionLowDxySigValCR", "passNHadGe1SelectionMidDxySigValSR",
             "passNHadGe1SelectionHighDxySigSR"]
-BRANCHES = TRIGGERS + SV_FLAGS + [
-    "rjr_Ms", "rjr_Rs", "rjrPTS", "selCMet", "Flag_MetFilters", "Flag_hemVeto",
-    "rjrIsr_PtIsr", "rjrIsr_nSVisObjects", "rjrIsr_RIsr", "SV_nLeptonic",
-    "HadronicSV_dxySig", "HadronicSV_passHadronicID", "baseLinePhoton_WTimeSig",
-    "baseLinePhoton_isoANNScore", "baseLinePhoton_beamHaloCNNScore", "passNPhoGe1SelectionLateSignal",
-]
 TIME_CUTS = [2.5, 2, 1.75, 1.5, 1.25, 1, .75, .5, .25, 0, -.5, -1, -1.5, -2, -2.5]
 SV_CUTS = [800, 700, 600, 500, 450, 400, 350, 300, 250, 200, 175, 150, 125, 100, 75, 50, 25, 0]
 
@@ -48,53 +41,86 @@ def configured_data():
     return files
 
 
-def first(vector):
-    return ak.fill_none(ak.firsts(vector), -999)
+def declare_anchor_functions():
+    if not root.gInterpreter.Declare(r"""
+        #include <algorithm>
+        #include <cmath>
+        #include <limits>
+        #include <stdexcept>
+        namespace ch14_scan {
+        template<class Times>
+        bool original_nonprompt(const Times& times) {
+            return std::any_of(times.begin(), times.end(),
+                               [](auto x){ return x < -2.5 || x >= 2.5; });
+        }
+
+        template<class Sigs, class IDs>
+        double sv_peak(const Sigs& sigs, const IDs& ids, bool low, bool medium, bool high) {
+            if (sigs.size() != ids.size()) throw std::runtime_error("Misaligned hadronic SV branches");
+            double peak = -std::numeric_limits<double>::infinity();
+            bool found = false;
+            for (size_t i = 0; i < sigs.size(); ++i) {
+                if (ids[i] != 1) continue;
+                if (!std::isfinite(sigs[i])) throw std::runtime_error("Nonfinite hadronic SV significance");
+                found = true;
+                peak = std::max(peak, double(sigs[i]));
+            }
+            if (low != (found && peak < 200) || medium != (peak >= 200 && peak < 800)
+                || high != (peak >= 800)) throw std::runtime_error("SV significance disagrees with stored flags");
+            return peak;
+        }
+
+        template<class Times, class Iso, class Halo>
+        double timing_peak(const Times& times, const Iso& iso, const Halo& bh, bool original_late) {
+            if (times.size() != iso.size() || times.size() != bh.size())
+                throw std::runtime_error("Misaligned photon branches");
+            double peak = -std::numeric_limits<double>::infinity();
+            // With the original photon ordering, the first early candidate blocks later candidates.
+            for (size_t i = 0; i < times.size(); ++i) {
+                if (!(iso[i] >= 0.91f && bh[i] <= 0.18523645f)) continue;
+                if (times[i] < -2.5) break;
+                peak = std::max(peak, double(times[i]));
+            }
+            if ((peak >= 2.5) != original_late)
+                throw std::runtime_error("Timing reconstruction disagrees with the stored 2.5 flag");
+            if (peak >= -2.5 && !std::isfinite(peak)) throw std::runtime_error("Nonfinite photon timing");
+            return peak;
+        }
+        }
+    """):
+        raise RuntimeError("ROOT could not compile the Ch14 selection functions")
 
 
-def anchor_values(a):
-    """Return mass, largest accepted timing cut, and maximum ID-passing SV significance."""
-    rs = first(a.rjr_Rs)
-    mass = first(a.rjr_Ms)
-    pts = first(a.rjrPTS)
-    trigger = np.logical_or.reduce([ak.to_numpy(a[name]) == 1 for name in TRIGGERS])
-    compressed = (a.rjrIsr_PtIsr > 300) & (a.rjrIsr_nSVisObjects > 0) & (a.rjrIsr_RIsr >= .6)
-    selected = ((rs >= .15) & (rs < .30) & (mass >= 0) & np.isfinite(mass)
-                & (pts >= 0) & (pts < 200) & (a.selCMet > 150) & (a.Flag_MetFilters == 1)
-                & (a.Flag_hemVeto == 0) & trigger & ~compressed & (a.SV_nLeptonic == 0))
-    a = a[selected]
-    mass = mass[selected]
-    times = a.baseLinePhoton_WTimeSig
-    original_nonprompt = ak.any((times < EARLY_TIME_CUT) | (times >= 2.5), axis=1)
-    safe = ~((a[SV_FLAGS[2]] == 1) & (mass >= 2600) & ~original_nonprompt)
-    a, mass, times = a[safe], mass[safe], times[safe]
-
-    if not ak.all(ak.num(a.HadronicSV_dxySig) == ak.num(a.HadronicSV_passHadronicID)):
-        raise ValueError("Misaligned hadronic SV branches")
-    sigs = a.HadronicSV_dxySig[a.HadronicSV_passHadronicID == 1]
-    sv = ak.to_numpy(ak.fill_none(ak.max(sigs, axis=1), -np.inf))
-    has_sv = ak.to_numpy(ak.num(sigs) > 0)
-    for flag, band in zip(SV_FLAGS, [sv < 200, (sv >= 200) & (sv < 800), sv >= 800]):
-        if not np.array_equal(ak.to_numpy(a[flag]) == 1, has_sv & band):
-            raise ValueError(f"Reconstructed displacement disagrees with {flag}")
-
-    iso, bh = a.baseLinePhoton_isoANNScore, a.baseLinePhoton_beamHaloCNNScore
-    if not ak.all((ak.num(times) == ak.num(iso)) & (ak.num(times) == ak.num(bh))):
-        raise ValueError("Misaligned photon branches")
-    times = times[(iso >= .91) & (bh <= .18523645)]
-    # The sidecar chooses the first nonprompt candidate. An early candidate
-    # blocks all subsequent ones at every scanned late cut (cut >= -2.5).
-    index = ak.local_index(times)
-    first_early = ak.where(ak.any(times < EARLY_TIME_CUT, axis=1),
-                           ak.fill_none(ak.firsts(index[times < EARLY_TIME_CUT]), 0), ak.num(times))
-    eligible = times[index < first_early[:, None]]
-    timing = ak.to_numpy(ak.fill_none(ak.max(eligible, axis=1), -np.inf))
-    if not np.array_equal(timing >= 2.5, ak.to_numpy(a.passNPhoGe1SelectionLateSignal) == 1):
-        raise ValueError("Timing reconstruction disagrees with the stored 2.5 flag")
-    keep = has_sv & (timing >= EARLY_TIME_CUT)
-    if not np.all(np.isfinite(sv[keep]) & np.isfinite(timing[keep])):
-        raise ValueError("Nonfinite anchor observable")
-    return np.column_stack((ak.to_numpy(mass)[keep], timing[keep], sv[keep]))
+def read_anchor(path):
+    """Read a local skim or root:// URL using ROOT's native file reader."""
+    source = root.TFile.Open(path, "READ")
+    if not source or source.IsZombie():
+        raise OSError(f"ROOT could not open {path}")
+    try:
+        tree = source.Get("kuSkimTree")
+        if not tree or not tree.InheritsFrom("TTree"):
+            raise ValueError("Missing kuSkimTree")
+        entries = int(tree.GetEntries())
+        if entries == 0:
+            return entries, np.empty((0, 3))
+        frame = root.RDataFrame(tree)
+        frame = frame.Filter("!rjr_Rs.empty() && rjr_Rs[0] >= 0.15f && rjr_Rs[0] < 0.30f")
+        frame = frame.Filter("!rjr_Ms.empty() && rjr_Ms[0] >= 0 && std::isfinite(rjr_Ms[0])")
+        frame = frame.Filter("!rjrPTS.empty() && rjrPTS[0] >= 0 && rjrPTS[0] < 200")
+        frame = frame.Filter("selCMet > 150 && Flag_MetFilters == 1 && Flag_hemVeto == 0 && SV_nLeptonic == 0")
+        frame = frame.Filter(" || ".join(name + " == 1" for name in TRIGGERS))
+        frame = frame.Filter("!(rjrIsr_PtIsr > 300 && rjrIsr_nSVisObjects > 0 && rjrIsr_RIsr >= 0.6f)")
+        frame = frame.Filter(f"!({SV_FLAGS[2]} && rjr_Ms[0] >= 2600 && !ch14_scan::original_nonprompt(baseLinePhoton_WTimeSig))")
+        frame = frame.Define("anchor_mass", "double(rjr_Ms[0])")
+        frame = frame.Define("anchor_sv", "ch14_scan::sv_peak(HadronicSV_dxySig, HadronicSV_passHadronicID, "
+                             + ", ".join(SV_FLAGS) + ")")
+        frame = frame.Define("anchor_timing", "ch14_scan::timing_peak(baseLinePhoton_WTimeSig, "
+                             "baseLinePhoton_isoANNScore, baseLinePhoton_beamHaloCNNScore, passNPhoGe1SelectionLateSignal)")
+        columns = ["anchor_mass", "anchor_timing", "anchor_sv"]
+        data = frame.Filter("std::isfinite(anchor_sv) && anchor_timing >= -2.5").AsNumpy(columns)
+        return entries, np.column_stack([data[name] for name in columns])
+    finally:
+        source.Close()
 
 
 def summarize(group, values, counts, crossings):
@@ -155,6 +181,7 @@ def main():
     years = sorted(set(args.years or files))
     if not set(years) <= set(files):
         parser.error(f"Configured years: {sorted(files)}")
+    declare_anchor_functions()
     by_year = defaultdict(list)
     inventory = []
     for year in years:
@@ -162,13 +189,9 @@ def main():
             path = str(args.local_dir / Path(url).name) if args.local_dir else url
             print(f"{year} [{i}/{len(files[year])}] {path}", flush=True)
             try:
-                with open_uproot(path) as root:
-                    tree = root[TREE_NAME]
-                    entries = tree.num_entries
-                    if entries:
-                        for arrays in tree.iterate(BRANCHES, step_size=100000, library="ak"):
-                            by_year[year].append(anchor_values(arrays))
-                    inventory.append([year, path, entries])
+                entries, values = read_anchor(path)
+                by_year[year].append(values)
+                inventory.append([year, path, entries])
             except Exception as exc:
                 raise SystemExit(f"Scan failed on {path}: {exc}") from exc
 
