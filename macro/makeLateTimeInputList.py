@@ -83,6 +83,7 @@ def main():
     parser.add_argument("--output", required=True, help="output skim_files.txt path")
     parser.add_argument("--max-files", type=int, default=0,
                         help="limit output paths for a small smoke check; 0 means all configured files")
+    parser.add_argument("--filename", help="select one configured skim by its exact filename")
     args = parser.parse_args()
     if args.max_files < 0:
         parser.error("--max-files must be zero or positive")
@@ -107,6 +108,12 @@ def main():
     if not paths:
         parser.error("the selected configs expanded to no input ROOT files")
     all_count = len(paths)
+    if args.filename:
+        matches = [path for path in paths if os.path.basename(path) == args.filename]
+        if len(matches) != 1:
+            parser.error("expected one configured match for %s, found %d" %
+                         (args.filename, len(matches)))
+        paths = matches
     if args.max_files:
         paths = paths[:args.max_files]
 
@@ -123,8 +130,8 @@ def main():
     print("Configs: %s" % ", ".join(args.config))
     print("Sample keys: %d; ROOT files: %d of %d" % (len(config_keys), len(paths), all_count))
     print("Wrote: %s" % os.path.abspath(args.output))
-    if args.max_files:
-        print("This is a limited smoke-check list; use --max-files 0 (or omit it) for the complete set.")
+    if len(paths) < all_count:
+        print("This is a limited smoke-check list; omit --filename and --max-files for the complete set.")
     return 0
 
 

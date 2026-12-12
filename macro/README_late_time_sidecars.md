@@ -14,11 +14,11 @@ is not required. Generate the input lists directly from the selected
 AnalysisConfig sample keys and `src/SampleTool.cpp`:
 
 ```bash
-python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files_validation.txt --max-files 1
+python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files_validation.txt --filename MET_Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
 python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files.txt
 ```
 
-The limited validation list takes the first data file (`MET16`) as a one-file
+The limited validation list uses Run2016B-ver2 (344,834 entries in the LPC check) as a one-file
 smoke check. The complete list deduplicates the configured data and signal
 files across configs. The current AnalysisConfigs do not specify a background
 MC sample; those are therefore not included. A plain input list has one
@@ -29,13 +29,13 @@ First make reference sidecars using the skimmer's current 2.5 boundary. Include
 candidate diagnostics for the reproduction check:
 
 ```bash
-python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_ref25 --late-cut 2.5 --include-diagnostics
+python3 macro/makeLateTimeSidecars.py --input-list skim_files_validation.txt --output-dir late_time_sidecars_ref25_ver2 --late-cut 2.5 --include-diagnostics
 ```
 
 Then make a report over every file in the manifest:
 
 ```bash
-python3 macro/verifyLateTimeSidecar.py --manifest late_time_sidecars_ref25/sidecar_manifest.json --late-cut 2.5
+python3 macro/verifyLateTimeSidecar.py --manifest late_time_sidecars_ref25_ver2/sidecar_manifest.json --late-cut 2.5
 ```
 
 The report writes JSON and readable text summaries in the reference sidecar
