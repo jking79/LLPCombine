@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -36,6 +37,7 @@ class Analysis:
     analysis_config: str
     fit_config: str
     manifest: Path | None = None
+    late_time_cut: float | None = None
 
 
 @dataclass(frozen=True)
@@ -114,6 +116,30 @@ class WorkflowError(RuntimeError):
     pass
 
 
+def timing_tag(analysis: Analysis) -> str:
+    if analysis.manifest is None:
+        return ""
+    if analysis.late_time_cut is None:
+        raise WorkflowError("Sidecar analysis has no late-time threshold")
+    # Match sidecar threshold precision, retaining the existing 2.0 output names.
+    token = "%.6g" % analysis.late_time_cut
+    if "." not in token and "e" not in token:
+        token += ".0"
+    return "latecut" + token.replace("-", "m").replace(".", "p")
+
+
+def read_sidecar_cut(manifest: Path) -> float:
+    meta = json.loads(manifest.read_text())
+    if (not isinstance(meta, dict) or meta.get("format_version") != 1
+            or meta.get("tree_name") != "kuSkimTree"):
+        raise WorkflowError("Expected a format-1 kuSkimTree sidecar manifest")
+    cut = meta.get("late_time_cut")
+    if (isinstance(cut, bool) or not isinstance(cut, (int, float))
+            or not math.isfinite(cut) or not -2.5 < cut < 20):
+        raise WorkflowError("Manifest late_time_cut must be a finite number greater than -2.5 and less than 20")
+    return float(cut)
+
+
 def yaml_value(path: Path, key: str) -> str:
     match = re.search(rf"^\s*{re.escape(key)}:\s*[\"']([^\"']+)[\"']", path.read_text(), re.M)
     if not match:
@@ -134,13 +160,13 @@ def output_json_path(analysis: Analysis) -> Path:
     output_dir_match = re.search(r"^\s*output_dir:\s*[\"']?([^\"'\s]+)", text, re.M)
     output_dir = output_dir_match.group(1) if output_dir_match else "./json/"
     if analysis.manifest:
-        output_dir = "json_latecut2p0"
+        output_dir = "json_" + timing_tag(analysis)
     return ROOT / output_dir / output_name
 
 
 def fit_name(analysis: Analysis) -> str:
     name = yaml_value(ROOT / analysis.fit_config, "fitname")
-    return name + "_latecut2p0" if analysis.manifest else name
+    return name + "_" + timing_tag(analysis) if analysis.manifest else name
 
 
 def card_root(analysis: Analysis) -> Path:
@@ -288,7 +314,7 @@ def run_analysis(
             str(json_path),
         ]
         if analysis.manifest:
-            bf_command.extend(["--extra", "latecut2p0"])
+            bf_command.extend(["--extra", timing_tag(analysis)])
     else:
         bfi_command = [str(ROOT / str(workflow.bfi_binary)), "--verbosity", "2", analysis.analysis_config]
         bf_command = [str(ROOT / "BF.x"), "--BFI", str(json_path), "--config", analysis.fit_config]
@@ -368,7 +394,8 @@ def main() -> int:
         action="store_true",
         help="allow replacing existing JSON/card outputs; BF recreates each signal card directory",
     )
-    parser.add_argument("--sidecar-manifest", type=Path, help="AdjAmp timing sidecars at cut 2.0")
+    parser.add_argument("--sidecar-manifest", type=Path,
+                        help="AdjAmp timing sidecars; the manifest threshold sets the output tag")
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--bfi-only", action="store_true", help="write BFI JSONs for both analyses and stop")
     stages.add_argument("--from-bfi", action="store_true", help="start BF from the existing BFI JSONs")
@@ -380,11 +407,9 @@ def main() -> int:
             if not workflow.sample_tool:
                 raise WorkflowError("Sidecars require an AdjAmp workflow")
             manifest = args.sidecar_manifest.resolve()
-            meta = json.loads(manifest.read_text())
-            if meta.get("late_time_cut") != 2.0 or meta.get("format_version") != 1 or meta.get("tree_name") != "kuSkimTree":
-                raise WorkflowError("Expected a format-1 kuSkimTree manifest with late_time_cut 2.0")
-            workflow = replace(workflow, key=workflow.key + "_latecut2p0",
-                               analyses=tuple(replace(a, manifest=manifest) for a in workflow.analyses))
+            cut = read_sidecar_cut(manifest)
+            analyses = tuple(replace(a, manifest=manifest, late_time_cut=cut) for a in workflow.analyses)
+            workflow = replace(workflow, key=workflow.key + "_" + timing_tag(analyses[0]), analyses=analyses)
         analyses = workflow.analyses
         if args.from_bfi and not args.dry_run:
             for a in analyses:

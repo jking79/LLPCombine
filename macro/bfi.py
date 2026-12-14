@@ -1396,7 +1396,7 @@ class RDFBackend(object):
     as the '(a) && (b) && ...' expression BFI.x builds).
     """
 
-    def __init__(self, threads=0, sidecar=None, sidecar_fields=None):
+    def __init__(self, threads=0, sidecar=None, sidecar_fields=None, progress=True):
         import ROOT
         self.ROOT = ROOT
         self.sidecar = sidecar
@@ -1411,13 +1411,19 @@ class RDFBackend(object):
         self._progress = False
         self._pending = []   # (entries, Count handle) of every frame booked since the last run()
         self._frames = []    # keep source and friend TChains alive until their RDF event loops finish
-        try:
-            ROOT.gInterpreter.Declare(_PROGRESS_CPP)
-            self._progress = hasattr(ROOT, "bfi_progress")
-        except Exception:
-            pass
-        if not self._progress:
-            warn("progress bar unavailable (could not compile its C++ helper); continuing without it")
+        # On macOS the optional helper can fail while materializing libc++ /
+        # TThreadExecutor symbols and leave Cling unusable for later RDF work.
+        # Do not attempt that declaration: a caught exception is too late.
+        if progress and sys.platform != "darwin":
+            try:
+                declared = ROOT.gInterpreter.Declare(_PROGRESS_CPP)
+                self._progress = declared is not False and hasattr(ROOT, "bfi_progress")
+            except Exception:
+                pass
+            if not self._progress:
+                warn("progress bar unavailable (could not compile its C++ helper); continuing without it")
+        elif progress:
+            log("C++ progress bar disabled on macOS; input/batch completion messages remain enabled")
 
     # -- helpers ------------------------------------------------------------
     def _frame(self, files):
@@ -2216,6 +2222,8 @@ def build_parser():
     p.add_argument("--threads", type=int, default=0, help="ROOT implicit MT threads (0 = all, 1 = off)")
     p.add_argument("--batch", type=int, default=8,
                    help="number of inputs whose event loops run together (default: 8)")
+    p.add_argument("--no-progress", action="store_true",
+                   help="disable the optional C++ progress helper (always disabled on macOS)")
     p.add_argument("--sample-tool", default=os.path.join(here, "..", "src", "SampleTool.cpp"),
                    help="C++ file whose MasterDict defines the sample keys")
     p.add_argument("--samples-json", default=None,
@@ -2309,7 +2317,8 @@ def run_config(config_path, args, backend_factory=None):
 
         def backend_factory():
             if not holder:
-                holder.append(RDFBackend(args.threads, sidecar=sidecar, sidecar_fields=sidecar_fields))
+                holder.append(RDFBackend(args.threads, sidecar=sidecar, sidecar_fields=sidecar_fields,
+                                         progress=not args.no_progress))
             return holder[0]
 
     if not args.no_preflight:

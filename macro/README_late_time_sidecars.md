@@ -88,3 +88,32 @@ to run through all stages. BFI writes to `json_latecut2p0/`, BF appends
 inherits that tag. Add `--dry-run` to preview the workflow commands.
 `--from-bfi` uses the existing JSONs in the selected output directory; rerun
 BFI if the input sidecars or analysis selections have changed.
+
+The workflow reads the timing boundary from the manifest. Each threshold uses
+its own JSON directory, datacard suffix, limit-summary suffix, and workflow-log
+tag. The existing 2.0 names remain `json_latecut2p0/` and `_latecut2p0`.
+For example, a 2.75 manifest uses `json_latecut2p75/` and `_latecut2p75`.
+The BFI JSON basename is unchanged inside that threshold-specific directory.
+No YAML edits are required to select the alternate timing flags.
+
+To review the 2.75, 2.25, and 1.75 boundaries, create a separate sidecar
+directory for each. Every directory has its own `sidecar_manifest.json`:
+
+```bash
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p75 --late-cut 2.75
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p25 --late-cut 2.25
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut1p75 --late-cut 1.75
+```
+
+Preview the corresponding workflow, then run the BFI stage for both searches:
+
+```bash
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p75/sidecar_manifest.json --dry-run
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p75/sidecar_manifest.json --bfi-only
+```
+
+Use `--from-bfi` to continue that same threshold through BF, FitDiagnostics,
+and limits after reviewing the yields. Replace `-FullComboAdjAmp` with
+`-ValidateComboAdjAmp` for validation. Substitute the other manifest directories
+to process their thresholds. Omitting the stage flags runs all stages. Existing
+output checks still apply independently to each timing threshold.

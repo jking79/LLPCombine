@@ -25,6 +25,16 @@ geq1SV_CR: &geq1SV_CR
 geq1SV_SR: &geq1SV_SR
   - "(passNSVGe1SelectionMidDxySigValSR == 1)"
   
+# MixDel only: validation stays below the new full-region SV boundary.
+# Source: eligible SVs below 100; target: hadronic [100,400) or leptonic
+# [100,500), with a veto on any eligible hadronic >=400 or leptonic >=500.
+mixDelSV_CR: &mixDelSV_CR
+  - "(passNSVGe1SelectionLowDxySigValCR == 1)"
+
+mixDelSV_SR: &mixDelSV_SR
+  - "(passNSVGe1SelectionMidDxySigValSR == 1)"
+  - "!(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_mass >= 15) && (HadronicSV_dxySig >= 400)) || ROOT::VecOps::Any(((LeptonicSV_passElectronID == 1) || (LeptonicSV_passMuonID == 1)) && (LeptonicSV_mass >= 10) && (LeptonicSV_dxySig >= 500)))"
+
 ##############################################################################
 # Photon selections
 ##############################################################################
@@ -164,7 +174,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b00
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_AnchorCR10:
@@ -173,7 +183,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b10
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_AnchorCR20:
@@ -182,7 +192,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b20
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_CR00:
@@ -191,7 +201,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b00
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   MixDel_SR10:
@@ -200,7 +210,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b10
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   MixDel_SR20:
@@ -209,7 +219,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b20
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   # ── Ch 2: Inclusive SV + 0 Photon —

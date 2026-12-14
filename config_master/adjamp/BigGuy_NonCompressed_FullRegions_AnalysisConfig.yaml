@@ -38,6 +38,17 @@ SVgeHad1_CR: &SVgeHad1_CR
   - "(passNHadGe1SelectionLowDxySigCR == 1)"
 
 
+# Ch13/Ch14 only: use a hadronic SV significance boundary of 450.
+# Retain the skim's hadronic-ID requirement and selected-leptonic-SV veto.
+# An event with any qualifying SV at or above 450 is excluded from the low side.
+SVDelayed_CR: &SVDelayed_CR
+  - "((passNHadGe1SelectionLowDxySigCR == 1) || (passNHadGe1SelectionHighDxySigSR == 1))"
+  - "!(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_dxySig >= 450)))"
+
+SVDelayed_SR: &SVDelayed_SR
+  - "((passNHadGe1SelectionLowDxySigCR == 1) || (passNHadGe1SelectionHighDxySigSR == 1))"
+  - "(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_dxySig >= 450)))"
+
 ################################ Ge1Lep Kinematic Bins (2 Ms x 2 Rs = 4 bins) ################################
 
 bLep00: &bLep00
@@ -76,7 +87,7 @@ DelayedBin11: &DelayedBin11
 
 # Ch13/Ch14 normalization anchors use this complete kinematic selection.
 SVDelayedBin00: &SVDelayedBin00
-  - "((rjr_Ms[0] >= 1800) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
+  - "((rjr_Ms[0] >= 1600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.3))"
 SVDelayedBin01: &SVDelayedBin01
   - "((rjr_Ms[0] >= 2000) && (rjr_Rs[0] >= 0.3))"
 
@@ -185,6 +196,7 @@ Ch11CReq2PhoMedIsoPrompt: &Ch11CReq2PhoMedIsoPrompt
 balRJRJets: &balRJRJets
   - "( ( rjrNJetsJa[0] >= 3 && rjrNJetsJb[0] >= 2 ) || ( rjrNJetsJa[0] >= 2 && rjrNJetsJb[0] >= 3 ) )"
 
+# Timing is supplied by the sidecar manifest; use the 2.0 sidecars for this production.
 geq1LateSignalPhotons: &geq1LateSignalPhotons
   - "(passNPhoGe1SelectionLateSignal == 1)"
   #- "(nBaseLinePhotons > 0)"
@@ -679,12 +691,12 @@ bins:
       - *noNonPromptPhotons
       - *Ch12SReq2PhoTightIsoPrompt
       - *eq2b11
-  # ==== Ch13: Ge1 SV had Photon Early BH CR ====
+  # ==== Ch13: Hadronic SV low displacement + late non-BH photon ====
   Ch13CRgeq1SVLowDxygeq1PhoNotBHLate00:
     cuts:
       - *baseline_cuts
       - *Cleaning
-      - *SVgeHad1_CR
+      - *SVDelayed_CR
       - *geq1LateSignalPhotons
       - *SVDelayedBin00
   Ch13CRgeq1SVLowDxygeq1PhoNotBHLate01:
@@ -692,15 +704,15 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kin
-      - *SVgeHad1_CR
+      - *SVDelayed_CR
       - *geq1LateSignalPhotons
       - *SVDelayedBin01
-  # ==== Ch14: Ge1 SV had Ge1 Photon Late BH CR ====
+  # ==== Ch14: Hadronic SV high displacement + late non-BH photon ====
   Ch14CRgeq1SVHighDxygeq1PhoNotBHLate00:
     cuts:
       - *baseline_cuts
       - *Cleaning
-      - *SVgeHad1_SR
+      - *SVDelayed_SR
       - *geq1LateSignalPhotons
       - *SVDelayedBin00
   Ch14SRgeq1SVHighDxygeq1PhoNotBHLate01:
@@ -708,7 +720,7 @@ bins:
        - *baseline_cuts
        - *Cleaning
        - *kin
-       - *SVgeHad1_SR
+       - *SVDelayed_SR
        - *geq1LateSignalPhotons
        - *SVDelayedBin01
   # ==== Ch15: Ge1 Photon Early MedIso CR ====
@@ -909,14 +921,14 @@ regions:
       - *baseline_cuts
       - *Cleaning
       - *kin
-      - *SVgeHad1_CR
+      - *SVDelayed_CR
       - *geq1LateSignalPhotons
   # ==== Ch14: Ge1 SV had Ge1 Photon Late !BH CR ====
   Ch14SRgeq1SVHighDxygeq1PhoNotBHLate:
       - *baseline_cuts
       - *Cleaning
       - *kin
-      - *SVgeHad1_SR
+      - *SVDelayed_SR
       - *geq1LateSignalPhotons
   # ==== Ch15: Ge1 Photon Early MedIso CR ====
   Ch15CRgeq1PhoMedIsoEarly:

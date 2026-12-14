@@ -30,6 +30,16 @@ geq1SV_CR: &geq1SV_CR
 geq1SV_SR: &geq1SV_SR
   - "(passNSVGe1SelectionHighDxySigSR == 1)"
   
+# MixDel only: repartition every RISR bin at hadronic SV significance 400.
+# Preserve the inclusive SV IDs/mass cuts and the leptonic boundary at 500.
+# The low side contains eligible events only and vetoes either high-SV type.
+mixDelSV_CR: &mixDelSV_CR
+  - "((passNSVGe1SelectionLowDxySigCR == 1) || (passNSVGe1SelectionHighDxySigSR == 1))"
+  - "!(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_mass >= 15) && (HadronicSV_dxySig >= 400)) || ROOT::VecOps::Any(((LeptonicSV_passElectronID == 1) || (LeptonicSV_passMuonID == 1)) && (LeptonicSV_mass >= 10) && (LeptonicSV_dxySig >= 500)))"
+
+mixDelSV_SR: &mixDelSV_SR
+  - "(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_mass >= 15) && (HadronicSV_dxySig >= 400)) || ROOT::VecOps::Any(((LeptonicSV_passElectronID == 1) || (LeptonicSV_passMuonID == 1)) && (LeptonicSV_mass >= 10) && (LeptonicSV_dxySig >= 500)))"
+
 ##############################################################################
 # Photon selections
 ##############################################################################
@@ -186,7 +196,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b00
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_AnchorCR10:
@@ -195,7 +205,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b10
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_AnchorCR20:
@@ -204,7 +214,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b20
-      - *geq1SV_CR
+      - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
   MixDel_CR00:
@@ -213,7 +223,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b00
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   MixDel_SR10:
@@ -222,7 +232,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b10
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   MixDel_SR20:
@@ -231,7 +241,7 @@ bins:
       - *Cleaning
       - *kinMixDel
       - *b20
-      - *geq1SV_SR
+      - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
   # ── Ch 2: Inclusive SV + 0 Photon —
