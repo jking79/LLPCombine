@@ -1388,6 +1388,7 @@ def bfi_inputs(args, fit):
         y = bfi.assemble(inputs, p, ycache, scache)
         if args.dump_bfi:
             bfi.write_json(y, p.path)
+            bfi.write_blinding_provenance(p.path, args.analysis, inputs)
             bfi.write_json(bfi.signal_norms(inputs, p, scache), bfi.signal_norm_path(p.path))
             log("  wrote %s (+ .signorm.json)" % p.path)
         parts = []

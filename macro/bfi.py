@@ -8,6 +8,11 @@ It reads the same AnalysisConfig YAML as BFI.x and writes the same BFI JSON
 ({bin: {process: [nevents, weighted_nevents, staterror]}}), so BF.x and
 macro/run_ctau_scan_bf.sh consume its output unchanged.
 
+For master Validation configs, analysis.data_blinding: validation allows actual
+VR counts only when every target selection requires a validation flag. FullRegions
+SRs stay blinded by default. Blinding provenance is written in blinding_metadata/
+beside the output JSONs; runLLPWorkflow checks it before fitting validation cards.
+
 Next to each JSON it also writes <name>.signorm.json: for every signal process,
 the number of events produced (sCrossSection [pb] x 1000 x luminosity [fb^-1],
 summed over the year keys merged into it) and whether its ctau is a generated
@@ -151,6 +156,7 @@ SIDECAR_OUTPUT_FIELDS = frozenset([
     "passNPhoEq2SelectionCompPromptTightIsoValSR",
 ])
 BLIND_YIELD = 1e-12  # BFI.x value for blinded SR data
+# Validation targets may use actual VR data only with the explicit analysis policy.
 # FastSim ntuples carry no HLT decision (all Trigger_* false): same substitution as
 # BuildFitInput::FilterRegions in BFI.x
 _TRIGGER_TERM = re.compile(r"\bTrigger_\w+\b")
@@ -341,9 +347,101 @@ class AnalysisConfig(object):
         self.data = []
         self.sample_split = "none"
         self.sig_lumi = {}
+        self.data_blinding = "signal_regions"
+        self.validation_data_bins = set()
         self.mc_closure = False
         self.mc_closure_background_mode = "combined"
         self.bins = []
+
+
+def _strip_cut_parens(expr):
+    expr = expr.strip()
+    while expr.startswith("(") and expr.endswith(")"):
+        depth = 0
+        for i, char in enumerate(expr):
+            depth += (char == "(") - (char == ")")
+            if depth == 0 and i != len(expr) - 1:
+                return expr
+        expr = expr[1:-1].strip()
+    return expr
+
+
+def _split_cut(expr, operator):
+    parts, start, depth, i = [], 0, 0, 0
+    while i < len(expr):
+        char = expr[i]
+        depth += (char == "(") - (char == ")")
+        if depth == 0 and expr.startswith(operator, i):
+            parts.append(expr[start:i])
+            i += len(operator)
+            start = i
+        else:
+            i += 1
+    return parts + [expr[start:]]
+
+
+def validation_cut_facts(expr, negated=False):
+    """(requires VR flag on EVERY accepting path, requires a full-SR flag).
+
+    Only positive boolean ValCR/ValSR selection flags establish a VR. Negations,
+    scalar cuts and vector reducers cannot establish one. AND/OR are handled
+    structurally, so '(ValFlag || true)' cannot authorize reading SR data.
+    """
+    expr = _strip_cut_parens(expr)
+    for operator in ("||", "&&"):
+        parts = _split_cut(expr, operator)
+        if len(parts) > 1:
+            facts = [validation_cut_facts(part, negated) for part in parts]
+            is_or = (operator == "||") != negated
+            requires_vr = (all if is_or else any)(v for v, _ in facts)
+            return requires_vr, any(sr for _, sr in facts)
+    if expr.startswith("!") and not expr.startswith("!="):
+        return validation_cut_facts(expr[1:], not negated)
+    atom = re.fullmatch(r"(?:bfiLate_)?(pass\w+)(?:\s*(==|!=|>=|<=|>|<)\s*([01](?:\.0*)?))?", expr)
+    if atom:
+        flag, op, value = atom.groups()
+        if op:
+            value = float(value)
+            comparisons = {"==": lambda x: x == value, "!=": lambda x: x != value,
+                           ">=": lambda x: x >= value, "<=": lambda x: x <= value,
+                           ">": lambda x: x > value, "<": lambda x: x < value}
+            zero, one = comparisons[op](0), comparisons[op](1)
+        else:
+            zero, one = False, True
+        if negated:
+            zero, one = not zero, not one
+        positive = one and not zero
+        validation = bool(re.search(r"Val(?:CR|SR)$", flag))
+        return positive and validation, positive and "SR" in flag and not validation
+    # Unknown flag expressions cannot grant permission, and any full-SR flag in
+    # one is conservatively forbidden. Ordinary kinematics/reducers have none.
+    flags = re.findall(r"(?:bfiLate_)?(pass\w+)", expr)
+    return False, any("SR" in flag and not re.search(r"Val(?:CR|SR)$", flag) for flag in flags)
+
+
+def validation_data_bins(cfg):
+    policy = getattr(cfg, "data_blinding", "signal_regions")
+    if policy not in ("signal_regions", "validation"):
+        raise ValueError("analysis.data_blinding must be signal_regions or validation")
+    if policy == "signal_regions":
+        return set()
+    if not re.search(r"(?:^|_)Validation(?:_|$)", cfg.name):
+        raise ValueError("validation data_blinding requires a Validation analysis, not " + cfg.name)
+    targets = set()
+    for b in cfg.bins:
+        if "SR" not in b.name:
+            continue
+        required_vr, full_sr = validation_cut_facts(b.combined)
+        if not required_vr or full_sr:
+            raise ValueError("Validation target %s is not protected by a required ValCR/ValSR selection "
+                             "on every path, or requires a FullRegions SR flag" % b.name)
+        targets.add(b.name)
+    return targets
+
+
+def data_bin_is_blinded(cfg, bin_name, unblind=False):
+    return (not unblind and "SR" in bin_name
+            and bin_name not in getattr(cfg, "validation_data_bins", set()))
 
 
 def _flatten(x):
@@ -600,6 +698,7 @@ def load_config(path, assume_yes=False):
             setattr(cfg, attr, kw.get("conv", lambda x: x)(v))
 
     setval("name", "analysis", "name", conv=str)
+    setval("data_blinding", "analysis", "data_blinding", conv=str)
     setval("luminosity", "analysis", "luminosity", conv=float)
     setval("output_json", "analysis", "output_json", conv=str)
     setval("output_dir", "analysis", "output_dir", conv=str)
@@ -667,6 +766,7 @@ def load_config(path, assume_yes=False):
             raise ValueError("MC closure requires at least one background sample")
         if cfg.mc_closure_background_mode not in ("combined", "separate"):
             raise ValueError("mc_closure.background_mode must be 'combined' or 'separate'")
+    cfg.validation_data_bins = validation_data_bins(cfg)
     return cfg
 
 
@@ -1709,6 +1809,7 @@ class Inputs(object):
     """Everything the config needs to read, independent of any ctau/BR point."""
 
     def __init__(self, cfg, catalog, lumi, unblind, cache_namespace=None):
+        cfg.validation_data_bins = validation_data_bins(cfg)
         self.cfg, self.lumi, self.unblind = cfg, lumi, unblind
         self.cache_namespace = cache_namespace
         bins = OrderedDict((b.name, b) for b in cfg.bins)
@@ -1732,7 +1833,7 @@ class Inputs(object):
                 yr = data_year_token(key)
                 need = set(b.hash for b in cfg.bins
                            if should_add_to_bin(resolve_bin_split(b.name), yr)
-                           and (unblind or "SR" not in b.name))
+                           and not data_bin_is_blinded(cfg, b.name, unblind))
                 self.data_units.append(Unit("data", key, catalog[key], need, cache_namespace))
 
         by_file = OrderedDict()  # signal file -> Unit (union of needed bins over its subkeys)
@@ -2012,7 +2113,7 @@ def assemble(inputs, point, ycache, scache):
             for u in inputs.data_units:
                 if not should_add_to_bin(split, data_year_token(u.name)):
                     continue
-                if not inputs.unblind and "SR" in b.name:
+                if data_bin_is_blinded(cfg, b.name, inputs.unblind):
                     p = Proc(0, BLIND_YIELD, BLIND_YIELD)
                 else:
                     n = ycache.get(u.id, b.hash)[0]
@@ -2118,6 +2219,50 @@ def write_json(obj, path):
     with open(path, "w") as f:
         json.dump(obj, f, indent=4, sort_keys=True)
         f.write("\n")
+
+
+
+def blinding_provenance_path(path):
+    return os.path.join(os.path.dirname(str(path)), "blinding_metadata", os.path.basename(str(path)))
+
+
+def _file_sha256(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def write_blinding_provenance(path, config_path, inputs, late_cut=None):
+    cfg = inputs.cfg
+    payload = {"version": 1, "data_blinding": cfg.data_blinding,
+               "full_unblind": bool(inputs.unblind), "late_time_cut": late_cut,
+               "validation_data_bins": sorted(cfg.validation_data_bins),
+               "blinded_bins": sorted(b.name for b in cfg.bins
+                                      if data_bin_is_blinded(cfg, b.name, inputs.unblind)),
+               "config_sha256": _file_sha256(config_path), "json_sha256": _file_sha256(path)}
+    write_json(payload, blinding_provenance_path(path))
+
+
+def validate_blinding_provenance(path, config_path, expected_cut=None):
+    """Reject legacy/tampered validation JSONs before resuming at the card stage."""
+    meta_path = blinding_provenance_path(path)
+    message = ("%s: validation BFI data provenance is missing or stale. Rerun the validation BFI step "
+               "with the current code/config (without --continue), then rebuild cards and fits; "
+               "do not use --unblind." % path)
+    try:
+        with open(meta_path) as handle:
+            saved = json.load(handle)
+    except (OSError, ValueError):
+        raise ValueError(message)
+    cfg = load_config(str(config_path), assume_yes=True)
+    if (cfg.data_blinding != "validation" or saved.get("version") != 1
+        or saved.get("data_blinding") != "validation" or saved.get("full_unblind") is not False
+        or saved.get("validation_data_bins") != sorted(cfg.validation_data_bins)
+        or saved.get("blinded_bins") != []
+        or saved.get("late_time_cut") != expected_cut
+        or saved.get("config_sha256") != _file_sha256(config_path)
+        or saved.get("json_sha256") != _file_sha256(path)):
+        raise ValueError(message)
+    return saved
 
 
 def compare_json(a, b, rtol=1e-9, atol=1e-12):
@@ -2256,7 +2401,11 @@ def run_config(config_path, args, backend_factory=None):
         raise ValueError("--sidecar-manifest requires an explicit -o/--output-dir to keep the alternate-cut "
                          "BFI JSON separate from existing results")
     cfg = load_config(config_path, assume_yes=args.yes)
+    # Validate before rewriting the flag names to sidecar aliases; Inputs checks again.
     sidecar_fields = apply_sidecar_cuts(cfg, sidecar) if sidecar else []
+    log("Data policy: %s; %d validation target(s) use actual data; full SR data %s"
+        % (cfg.data_blinding, len(cfg.validation_data_bins),
+           "UNBLINDED (--unblind)" if args.unblind else "blinded"))
     if sidecar:
         log("Using late-time sidecars: cut %.6g, %d alternate selection branch(es)"
             % (sidecar["late_cut"], len(sidecar_fields)))
@@ -2273,6 +2422,8 @@ def run_config(config_path, args, backend_factory=None):
     todo = []
     for p in points:
         if args.skip_existing and os.path.exists(p.path):
+            if cfg.data_blinding == "validation":
+                validate_blinding_provenance(p.path, config_path, expected_cut=sidecar["late_cut"] if sidecar else None)
             log("  already done: %s" % p.path)
         else:
             todo.append(p)
@@ -2335,6 +2486,8 @@ def run_config(config_path, args, backend_factory=None):
             (log_mix_sources if p.mix else log_auto_sources)(valid_signal_keys(inputs, scache), p.tau_new)
         out = assemble(inputs, p, ycache, scache)
         write_json(out, p.path)
+        write_blinding_provenance(p.path, config_path, inputs,
+                                  late_cut=sidecar["late_cut"] if sidecar else None)
         write_json(signal_norms(inputs, p, scache), signal_norm_path(p.path))
         line = "  wrote %s" % p.path
         if args.compare:

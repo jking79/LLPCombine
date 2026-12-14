@@ -100,8 +100,10 @@ python3 runLLPWorkflow.py -FullComboAdjAmp --dry-run
 python3 runLLPWorkflow.py -ValidateComboAdjAmp --dry-run
 ```
 
-`-FullCombo` and `-ValidateCombo` continue to use `BFI_v54.x`, `BF.x`, and the
-existing v54 configs. The AdjAmp flags use the parity-checked Python
+`-FullCombo` continues to use `BFI_v54.x`, `BF.x`, and the existing v54 configs.
+`-ValidateCombo` uses Python `macro/bfi.py`/`macro/bf.py` with the preserved
+`src/SampleTool_v54.cpp`, so validation data follow the same corrected policy as
+AdjAmp. The AdjAmp flags use the parity-checked Python
 `macro/bfi.py` and `macro/bf.py` with `src/SampleTool.cpp` and
 `config_master/adjamp/` configs. They retain separate `vAdjAmp_AllYears` JSON,
 datacard, and limit names. Both paths then use the same FitDiagnostics and
@@ -110,6 +112,28 @@ override them with `--threads` and `--batch`. Fast1 samples remain under
 separate `gogoGZFAST*` SampleTool keys and are not selected by these workflows.
 
 ### Validation closure fits with held-out channels
+
+The four master Validation analysis YAMLs explicitly set
+`analysis.data_blinding: validation`. Python BFI counts the real data in their
+20 BigGuy / 12 LittleGuy target bins. It checks that every accepting selection
+path requires a positive `ValCR`/`ValSR` flag and that no full-SR flag is required.
+This works with the timing-sidecar aliases. FullRegions configs retain the
+default SR blinding; **do not use `--unblind` for validation production**.
+
+Python BFI writes provenance under `blinding_metadata/` beside its output JSONs.
+The validation workflow checks this metadata before BF, including with
+`--from-bfi`, and rejects old blinded or changed JSONs. Keep that subdirectory
+when copying BFI results. Cached actual counts remain usable; previously blinded
+VR targets are newly scheduled for counting. `--continue` will not certify an
+old validation JSON without the matching provenance.
+
+After updating code/configs, regenerate the validation BFI JSONs, cards and
+simultaneous FitDiagnostics. Then rerun validation masks and background-only
+Validation GoF. Existing FullRegions products do not need regeneration for this
+fix. Legacy `BFI.x`/`BFI_v54.x` still use the old name-based blinding; use the
+Python validation workflow. See the sibling LLPStandardPlots
+`docs/latecut2p25.md` for the 2.25 rerun commands.
+
 
 `config_master/adjamp/closure_masks.json` records the validation target
 channels to mask for BigGuy and LittleGuy. Its `shape_transfer` and

@@ -8,8 +8,9 @@ Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
 
 The AdjAmp variants run Python BFI/BF, then FitDiagnostics and (for FullCombo)
-RunAndCollectLimits for both analyses. The v54 variants retain the existing
-C++ BFI/BF chain. Each skim set uses its own configs, outputs, and sample tool.
+RunAndCollectLimits for both analyses. v54 Validation also uses Python with
+the preserved v54 SampleTool; v54 FullRegions retains the C++ BFI/BF chain.
+Each skim set uses its own configs, outputs, and sample tool.
 """
 
 from __future__ import annotations
@@ -106,7 +107,7 @@ ADJAMP_ANALYSES = {
 
 WORKFLOWS = {
     "full_v54": Workflow("full_v54", "full", "v54", "BFI_v54.x", None, V54_ANALYSES["full"]),
-    "validation_v54": Workflow("validation_v54", "validation", "v54", "BFI_v54.x", None, V54_ANALYSES["validation"]),
+    "validation_v54": Workflow("validation_v54", "validation", "v54", None, "src/SampleTool_v54.cpp", V54_ANALYSES["validation"]),
     "full_adjamp": Workflow("full_adjamp", "full", "AdjAmp", None, "src/SampleTool.cpp", ADJAMP_ANALYSES["full"]),
     "validation_adjamp": Workflow("validation_adjamp", "validation", "AdjAmp", None, "src/SampleTool.cpp", ADJAMP_ANALYSES["validation"]),
 }
@@ -323,6 +324,8 @@ def run_analysis(
         if not from_bfi:
             print(" ", " ".join(bfi_command))
         print("  BFI JSON:", json_path.relative_to(ROOT))
+        if workflow.kind == "validation":
+            print("  validation targets: actual VR data (selection-checked); requires current blinding_metadata")
         if not bfi_only:
             print(" ", " ".join(bf_command))
             print("  python3 runFitDiagnostics.py", fit_root.relative_to(ROOT))
@@ -335,6 +338,15 @@ def run_analysis(
         run_logged(f"{analysis.label} BFI", bfi_command, log_dir / f"{analysis.label}_BFI.log")
     if not json_path.is_file():
         raise WorkflowError(f"BFI reported success but did not write {json_path}")
+
+    if workflow.kind == "validation":
+        # Also covers --from-bfi: never fit legacy validation placeholder observations.
+        from macro.bfi import validate_blinding_provenance
+        try:
+            validate_blinding_provenance(json_path, ROOT / analysis.analysis_config,
+                                         expected_cut=analysis.late_time_cut)
+        except ValueError as exc:
+            raise WorkflowError(str(exc)) from exc
 
     if bfi_only:
         return
@@ -404,7 +416,7 @@ def main() -> int:
     workflow = WORKFLOWS[args.workflow]
     try:
         if args.sidecar_manifest:
-            if not workflow.sample_tool:
+            if workflow.skim_version != "AdjAmp":
                 raise WorkflowError("Sidecars require an AdjAmp workflow")
             manifest = args.sidecar_manifest.resolve()
             cut = read_sidecar_cut(manifest)

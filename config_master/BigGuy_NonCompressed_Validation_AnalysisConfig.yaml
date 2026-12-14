@@ -1,4 +1,6 @@
 analysis:
+  # Count actual VR data in targets; genuine FullRegions SRs remain blinded.
+  data_blinding: validation
   name: "BigGuy_NonCompressed_Validation"
   luminosity: 444.6691074
   output_json: "BigGuy_NonCompressed_Validation_v54_AllYears.json"

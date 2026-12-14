@@ -1,5 +1,7 @@
 # Compressed analysis prototype
 analysis:
+  # Count actual VR data in targets; genuine FullRegions SRs remain blinded.
+  data_blinding: validation
   name: "LittleGuy_Compressed_Validation_AnalysisConfig"
   luminosity: 444.6691074
   output_json: "LittleGuy_Compressed_Validation_v54_AllYears.json"

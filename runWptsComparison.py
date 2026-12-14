@@ -85,10 +85,10 @@ def count(data, name):
     return int(value)
 
 
-def check_blinding(data):
-    """Reject unblinded input, including per-era entries and unused SR bins."""
+def check_blinding(data, validation_bins=()):
+    """Reject FullRegions SR data, allowing only selection-verified VR targets."""
     for name, processes in data.items():
-        if "SR" not in name:
+        if "SR" not in name or name in validation_bins:
             continue
         for process, values in processes.items():
             if process == "data" or process.startswith("MET"):
@@ -193,8 +193,8 @@ def metric(signal, background):
     return signal / math.sqrt(signal + background) if signal + background > 0 else 0.0
 
 
-def analyze(data, fit, model, selection, cut, minimum):
-    check_blinding(data)
+def analyze(data, fit, model, selection, cut, minimum, validation_bins=()):
+    check_blinding(data, validation_bins if selection == "Validation" else ())
     if fit.bins - data.keys():
         raise ValueError(f"BFI is missing active bins: {sorted(fit.bins - data.keys())}")
     roles, predictions = background_predictions(fit, data)
@@ -356,7 +356,8 @@ def run_job(job, args):
         raise ValueError(f"BFI failed ({rc}); see {log}")
     if signature(job, args) != wanted:
         raise ValueError("Inputs/configs changed during BFI; refusing to certify its output")
-    check_blinding(read_json(job["json"]))
+    cfg = bfi.load_config(str(job["config"]), assume_yes=True)
+    check_blinding(read_json(job["json"]), cfg.validation_data_bins)
     if sorted(bf.signals_in(read_json(job["json"]))) != wanted["expected_signals"]:
         raise ValueError(f"BFI signal coverage does not match the configured sample set: {job['json']}")
     write_json(job["metadata"], {"signature": wanted, "bfi_sha256": digest(job["json"])})
@@ -384,7 +385,9 @@ def report(jobs, args):
         if key in signal_sets and signal_sets[key] != points:
             raise ValueError(f"Signal-point set differs across cuts for {key}")
         signal_sets[key] = points
-        c, b, s = analyze(data, bf.FitConfig(str(job["fit"])), *key, job["cut"], args.min_events)
+        cfg = bfi.load_config(str(job["config"]), assume_yes=True)
+        c, b, s = analyze(data, bf.FitConfig(str(job["fit"])), *key, job["cut"], args.min_events,
+                          validation_bins=cfg.validation_data_bins)
         controls += c; backgrounds += b; scores += s
     baseline = {(r["model"], r["signal"], r["scope"], r["bin_or_category"]): r["s_over_sqrt_s_plus_b"]
                 for r in scores if r["wpts_cut"] == 2.5}
