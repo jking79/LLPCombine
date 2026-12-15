@@ -182,7 +182,6 @@ SampleTool::SampleTool(){
 	
 	pathPrefix = "root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/";
 	MasterDict["MET16"] = {
-			pathPrefix+"MET_Run2016B-ver1_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root",
 			pathPrefix+"MET_Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root",
 			pathPrefix+"MET_Run2016C-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root",
 			pathPrefix+"MET_Run2016D-HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root",
