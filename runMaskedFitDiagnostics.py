@@ -14,6 +14,8 @@ Examples from the LLPCombine directory:
 Optional production covariance settings: --robust-hesse. Optional ABCD
 resampling diagnostic: --check-abcd-bands, or --band-check-only to leave the
 production ROOT output alone. See --help for toy counts, seeds and thresholds.
+Use --profile-abcd for asymmetric ABCD intervals, or --profile-abcd-only to
+produce them from existing counting cards without modifying the masked fits.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from macro.masked_fit_tools import (
     FIT_OPTIONS, fit_command, inspect_fit_output, run_band_check, sha256, write_json,
 )
+from macro.abcd_profile import DEFAULT_CL, produce_profiles
 
 
 MANIFEST_DEFAULT = Path("config_master/adjamp/closure_masks.json")
@@ -208,8 +211,22 @@ def main(argv=None) -> int:
                         help="maximum seed spread/median-error change for a stable diagnostic (default: 0.10)")
     parser.add_argument("--band-central-tolerance", type=float, default=1e-4,
                         help="maximum relative central-prediction spread (default: 1e-4)")
+    parser.add_argument('--profile-abcd', action='store_true',
+                        help='also produce asymmetric total-ABCD profile intervals for one point')
+    parser.add_argument('--profile-abcd-only', action='store_true',
+                        help='profile the validated masked ABCD likelihood without rerunning FitDiagnostics')
+    parser.add_argument('--profile-point', default=DEFAULT_BAND_POINT,
+                        help='profile representative when given a whole card set')
+    parser.add_argument('--profile-channels', nargs='+',
+                        help='ABCD targets to profile (default: all delayed-photon ABCD targets)')
+    parser.add_argument('--profile-cl', type=float, default=DEFAULT_CL,
+                        help='profile confidence level (default: 0.682689492, DeltaNLL=0.5)')
     args = parser.parse_args(argv)
     args.check_abcd_bands = args.check_abcd_bands or args.band_check_only
+    args.profile_abcd = args.profile_abcd or args.profile_abcd_only
+    diagnostics_only = args.band_check_only or args.profile_abcd_only
+    if not 0 < args.profile_cl < 1:
+        parser.error('--profile-cl must be between zero and one')
     if args.num_toys_for_shapes is not None and args.num_toys_for_shapes <= 0:
         parser.error('--num-toys-for-shapes must be positive')
     if args.seed is not None and args.seed <= 0:
@@ -228,7 +245,20 @@ def main(argv=None) -> int:
         model_config, targets = load_configuration(manifest, args.model, args.mask)
         jobs = find_card_directories(input_dir)
         band_point = None
+        profile_point = None
         abcd_targets = model_config.get('masks', {}).get('delayed_photon_abcd', [])
+        profile_channels = args.profile_channels or abcd_targets
+        if args.profile_channels and not args.profile_abcd:
+            raise ValueError('--profile-channels requires --profile-abcd or --profile-abcd-only')
+        if args.profile_abcd:
+            if (not abcd_targets or not set(abcd_targets).issubset(targets)
+                    or not set(profile_channels).issubset(abcd_targets)
+                    or len(profile_channels) != len(set(profile_channels))):
+                raise ValueError('Profiles require distinct ABCD targets and every ABCD target masked')
+            candidates = jobs if len(jobs) == 1 else [job for job in jobs if job[0].name == args.profile_point]
+            if len(candidates) != 1:
+                raise ValueError(f'Profile point not found: {args.profile_point}; provide a point directory or --profile-point')
+            profile_point = candidates[0][0]
         if args.check_abcd_bands:
             if not abcd_targets or not set(abcd_targets).issubset(targets):
                 raise ValueError('ABCD checks require all ABCD targets to be masked; use all_validation or delayed_photon_abcd')
@@ -247,21 +277,39 @@ def main(argv=None) -> int:
         print('Robust Hesse enabled: strategy 2; tolerance 0.01; no covariance-warning override')
     if band_point:
         print(f'ABCD band check: {band_point.name}; counts {args.band_toys}; seeds {args.band_seeds}')
+    if profile_point:
+        print(f'Asymmetric ABCD profiles: {profile_point.name}; confidence {args.profile_cl:.6g}; targets stay masked')
 
     completed = 0
     skipped = 0
     failures: List[Tuple[Path, Path, Optional[int], str]] = []
 
+    def profile_card(card_dir, card):
+        try:
+            produce_profiles(card, manifest, args.model, args.mask, targets,
+                             profile_channels, args.profile_cl, args.force, args.dry_run)
+        except (OSError, ValueError, RuntimeError) as exc:
+            failures.append((card_dir, card, None, f'ABCD profile failed: {exc}'))
+            print(f'  FAILED ABCD profile: {exc}')
+
     for card_dir, card in jobs:
         do_band_check = card_dir == band_point
-        if args.band_check_only and not do_band_check:
+        do_profile = card_dir == profile_point
+        if diagnostics_only and not do_band_check and not do_profile:
             continue
+
         try:
             channels = card_channels(card)
             validate_card(card, channels, targets, model_config)
         except (OSError, ValueError) as exc:
             failures.append((card_dir, card, None, str(exc)))
             print(f"FAILED validation for {card_dir.name}: {exc}")
+            continue
+
+        if diagnostics_only and do_profile and not do_band_check:
+            # The validated factorized likelihood is read from the card. No target
+            # observation enters it, and no workspace/production fit is modified.
+            profile_card(card_dir, card)
             continue
 
         output_stem = f"fitDiagnostics_masked_{args.mask}"
@@ -277,7 +325,7 @@ def main(argv=None) -> int:
             'card_sha256': sha256(card), 'manifest_sha256': sha256(manifest),
         }
         check_quality = args.robust_hesse or args.num_toys_for_shapes is not None or args.seed is not None
-        skip_production = not args.band_check_only and output.exists() and not args.force
+        skip_production = not diagnostics_only and output.exists() and not args.force
 
         if skip_production:
             print(f"Skipping {card_dir.name}: {output.name} already exists (use --force to rerun)")
@@ -293,6 +341,8 @@ def main(argv=None) -> int:
                 except (OSError, ValueError, RuntimeError, ImportError) as exc:
                     failures.append((card_dir, fit_log, None, str(exc)))
                     print(f'  FAILED existing-output verification: {exc}')
+            if do_profile and not do_band_check:
+                profile_card(card_dir, card)
             if not do_band_check:
                 continue
 
@@ -315,13 +365,15 @@ def main(argv=None) -> int:
                 print(f"  (cd {card_dir} && {' '.join(workspace_command)})")
             else:
                 print(f"  (reuse {workspace})")
-            if not args.band_check_only and not skip_production:
+            if not diagnostics_only and not skip_production:
                 print(f"  (cd {card_dir} && {shlex.join(combine_command)})")
             if do_band_check:
                 run_band_check(card, workspace, channels, targets, abcd_targets, args.mask,
                                args.robust_hesse, args.band_toys, args.band_seeds,
                                args.band_relative_tolerance, args.band_central_tolerance,
                                run_logged, force=args.force, dry_run=True)
+            if do_profile:
+                profile_card(card_dir, card)
             continue
 
         if need_workspace:
@@ -336,7 +388,7 @@ def main(argv=None) -> int:
                 print(f"  FAILED to create {workspace.name}; see {workspace_log}")
                 continue
 
-        if not args.band_check_only and not skip_production:
+        if not diagnostics_only and not skip_production:
             try:
                 rc = run_logged(combine_command, card_dir, fit_log)
                 if rc != 0 or not output.is_file():
@@ -359,10 +411,12 @@ def main(argv=None) -> int:
             if report['status'] != 'stable_with_tested_samples':
                 summary = card_dir / f'band_stability_{args.mask}' / 'band_stability_summary.md'
                 failures.append((card_dir, summary, None, f"ABCD band check: {report['status']}"))
+        if do_profile:
+            profile_card(card_dir, card)
 
     if args.dry_run:
         print(f"Dry run complete: {len(jobs)} card(s) inspected; no outputs were created")
-        return 0
+        return 1 if failures else 0
 
     print(f"Masked FitDiagnostics complete: {completed} ran, {skipped} skipped, {len(failures)} failed")
     for card_dir, log, code, reason in failures:

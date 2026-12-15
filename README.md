@@ -237,6 +237,41 @@ one representative stability check. The selected mask must hold out every ABCD
 target (`all_validation` or `delayed_photon_abcd`). These resampling draws
 evaluate covariance-derived prediction errors and are separate from GoF toys.
 
+### Asymmetric masked ABCD intervals
+
+Sparse ABCD ratios can have unstable Gaussian-resampling RMS errors even with
+a sound covariance. The primary runner can instead profile their positive
+Poisson control rates and existing BH nuisance terms. Every ABCD target must
+remain masked (`all_validation` or `delayed_photon_abcd`). The card is checked
+for likelihood factorization; unsupported shared parameters, shape templates,
+additional constraints or boundary-limited control maxima fail explicitly.
+Target observations never enter this calculation, and no priors or template
+counting uncertainties are added.
+
+For copied cards, run locally or on LPC without rerunning the existing fits:
+
+```bash
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_latecut2p25 --model BigGuy --mask all_validation --profile-abcd-only
+python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears_latecut2p25 --model LittleGuy --mask all_validation --profile-abcd-only
+```
+
+This writes `abcd_profile_intervals_all_validation.json` and `.csv` next to the
+representative card `gogoGZ_2300_1300_1000_10`, preserving all FitDiagnostics and
+workspace files. Use `--profile-point` or pass a point directory to select
+another card. For focused closure, repeat with `--mask delayed_photon_abcd`;
+the filenames include the mask. `--profile-abcd` adds the same representative
+interval step to normal production. `--profile-channels` optionally restricts
+the targets. Matching existing JSONs are reused; `--force` replaces them.
+
+The default interval uses the one-parameter asymptotic likelihood-ratio cutoff
+`DeltaNLL=0.5` (68.27%); `--profile-cl` changes the confidence level. This is not
+an exact sparse-count coverage construction. JSON records the card and manifest
+hashes, masks, controls, likelihood cutoff and conditional endpoint solutions.
+The separate LLPStandardPlots `*_latecut2p25_profile.yaml` configs read these
+JSONs, verify their provenance and masked-fit central values, and draw different
+lower/upper errors in both the ABCD yield and ratio panels. The existing plotting
+configs retain their covariance-error display.
+
 | Option | Purpose |
 |---|---|
 | `--num-toys-for-shapes N` | Production resampling count, mapped to Combine's `--numToysForShapes`; default remains 200 |
