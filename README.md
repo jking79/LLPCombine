@@ -159,6 +159,62 @@ directory. Existing unmasked `fitDiagnostics_yield.root` files are not
 overwritten. Use `--force` to rebuild and rerun; `--dry-run` checks each card
 and prints commands without creating outputs.
 
+Robust Hesse is an explicit production option in **this same runner**. For
+BigGuy `all_validation`, opt into the tested minimizer strategy 2, tolerance
+0.01 and `--robustHesse 1` combination:
+
+```bash
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_latecut2p25 --model BigGuy --mask all_validation --robust-hesse --force
+```
+
+Without `--robust-hesse`, the original fitting settings are retained. The
+option is available for other models/masks when explicitly requested; the
+numerical comparison so far was for the representative BigGuy all-validation
+fit. Opt-in fits check the saved `fit_b`, positive-definite covariance, floating
+parameter retention, logged mask assignments and nonzero target errors. An
+externally supplied robust covariance (`covQual=-1`) is accepted only with the
+option enabled and the other checks passing. A dropped parameter or covariance
+warning makes the run fail even when Combine exits zero. Settings, input hashes
+and the inspection are saved beside the production ROOT file in
+`fitDiagnostics_masked_<mask>.settings.json`. Existing outputs without matching
+settings cannot silently satisfy a new option; use `--force` to regenerate them.
+
+The optional ABCD band-stability check also runs through the primary script:
+
+```bash
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_latecut2p25/gogoGZ_2300_1300_1000_10 --model BigGuy --mask all_validation --robust-hesse --band-check-only
+```
+
+This runs three seeds (`12345 23456 34567`) at each of two covariance-resampling
+counts (`2000 10000`). It compares all delayed-photon ABCD targets, including the
+sparse bins, and leaves the production FitDiagnostics file alone. From a whole
+card set it checks just `gogoGZ_2300_1300_1000_10`; select another point with
+`--band-check-point`. Use `--check-abcd-bands` to run production fits plus that
+one representative stability check. The selected mask must hold out every ABCD
+target (`all_validation` or `delayed_photon_abcd`). These resampling draws
+evaluate covariance-derived prediction errors and are separate from GoF toys.
+
+| Option | Purpose |
+|---|---|
+| `--num-toys-for-shapes N` | Production resampling count, mapped to Combine's `--numToysForShapes`; default remains 200 |
+| `--seed N` | Production seed; default remains Combine's 123456 |
+| `--band-toys 2000 10000` | Resampling counts used only by the stability check; at least two distinct positive counts |
+| `--band-seeds 12345 23456 34567` | Seeds used only by the check; at least two distinct positive seeds |
+| `--band-relative-tolerance 0.10` | Configurable diagnostic threshold for largest-count seed spread and changes of median error between counts |
+| `--band-central-tolerance 0.0001` | Maximum relative change of the fitted central predictions across check runs |
+
+Check outputs are under the representative point's
+`band_stability_<mask>/toys_<N>/seed_<S>/`, with separate ROOT files, logs and
+input/command metadata. `band_stability_summary.json`, `.csv` and `.md` at the
+top of that directory give the per-target results. `band_stability_trials.csv`
+also lists each seed/count/target separately. Matching completed check runs can
+be reused; mismatched/partial outputs require `--force`. An invalid fit,
+missing grid point, unstable band or changing central prediction returns a
+nonzero exit status. The default 10% error-spread threshold is a configurable
+diagnostic choice, not a physics-validated acceptance criterion. A stable result
+does not establish Gaussian coverage of a sparse nonlinear ABCD ratio. Review
+that case before choosing the production resampling count or final intervals.
+
 ### Optional expected significance and goodness of fit
 
 Run these as additional products after datacard generation. The script accepts

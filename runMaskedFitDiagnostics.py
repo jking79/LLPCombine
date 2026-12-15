@@ -10,27 +10,30 @@ left untouched.
 Examples from the LLPCombine directory:
     python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears --model BigGuy --mask all_validation --dry-run
     python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears --model LittleGuy --mask all_validation
+
+Optional production covariance settings: --robust-hesse. Optional ABCD
+resampling diagnostic: --check-abcd-bands, or --band-check-only to leave the
+production ROOT output alone. See --help for toy counts, seeds and thresholds.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
+from macro.masked_fit_tools import (
+    FIT_OPTIONS, fit_command, inspect_fit_output, run_band_check, sha256, write_json,
+)
+
 
 MANIFEST_DEFAULT = Path("config_master/adjamp/closure_masks.json")
 WORKSPACE_NAME = "workspace_with_channel_masks.root"
-FIT_OPTIONS = (
-    "-M", "FitDiagnostics",
-    "--saveShapes",
-    "--saveWithUncertainties",
-    "--saveOverallShapes",
-    "--skipSBFit",
-)
+DEFAULT_BAND_POINT = "gogoGZ_2300_1300_1000_10"
 
 
 def find_card_directories(input_dir: Path) -> List[Tuple[Path, Path]]:
@@ -154,7 +157,7 @@ def tail(path: Path, nlines: int = 20) -> str:
         return "(could not read the log)\n"
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Run masked background-only FitDiagnostics for validation closure."
     )
@@ -176,13 +179,63 @@ def main() -> int:
         "--force", action="store_true",
         help="rebuild the masked workspace and rerun even when masked output exists",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--robust-hesse", action="store_true",
+        help="opt into strategy 2, minimizer tolerance 0.01 and --robustHesse 1",
+    )
+    parser.add_argument(
+        "--num-toys-for-shapes", type=int,
+        help="covariance resampling draws for production bands (Combine default: 200)",
+    )
+    parser.add_argument("--seed", type=int, help="production Combine seed (default: 123456)")
+    parser.add_argument(
+        "--check-abcd-bands", action="store_true",
+        help="also check ABCD band stability at multiple resampling counts/seeds for one point",
+    )
+    parser.add_argument(
+        "--band-check-only", action="store_true",
+        help="run the ABCD stability check without replacing any production FitDiagnostics output",
+    )
+    parser.add_argument(
+        "--band-check-point", default=DEFAULT_BAND_POINT,
+        help=f"representative point when given a whole card set (default: {DEFAULT_BAND_POINT})",
+    )
+    parser.add_argument("--band-toys", nargs='+', type=int, default=[2000, 10000],
+                        help="at least two distinct positive resampling counts (default: 2000 10000)")
+    parser.add_argument("--band-seeds", nargs='+', type=int, default=[12345, 23456, 34567],
+                        help="at least two distinct positive seeds (default: 12345 23456 34567)")
+    parser.add_argument("--band-relative-tolerance", type=float, default=0.10,
+                        help="maximum seed spread/median-error change for a stable diagnostic (default: 0.10)")
+    parser.add_argument("--band-central-tolerance", type=float, default=1e-4,
+                        help="maximum relative central-prediction spread (default: 1e-4)")
+    args = parser.parse_args(argv)
+    args.check_abcd_bands = args.check_abcd_bands or args.band_check_only
+    if args.num_toys_for_shapes is not None and args.num_toys_for_shapes <= 0:
+        parser.error('--num-toys-for-shapes must be positive')
+    if args.seed is not None and args.seed <= 0:
+        parser.error('--seed must be positive')
+    if args.check_abcd_bands:
+        if len(set(args.band_toys)) < 2 or len(args.band_toys) != len(set(args.band_toys)) or min(args.band_toys) <= 0:
+            parser.error('--band-toys needs at least two distinct positive counts')
+        if len(set(args.band_seeds)) < 2 or len(args.band_seeds) != len(set(args.band_seeds)) or min(args.band_seeds) <= 0:
+            parser.error('--band-seeds needs at least two distinct positive seeds')
+        if not 0 < args.band_relative_tolerance < 1 or not 0 < args.band_central_tolerance < 1:
+            parser.error('band tolerances must be finite numbers between 0 and 1')
 
     manifest = args.manifest.expanduser().resolve()
     input_dir = args.datacard_dir.expanduser().resolve()
     try:
         model_config, targets = load_configuration(manifest, args.model, args.mask)
         jobs = find_card_directories(input_dir)
+        band_point = None
+        abcd_targets = model_config.get('masks', {}).get('delayed_photon_abcd', [])
+        if args.check_abcd_bands:
+            if not abcd_targets or not set(abcd_targets).issubset(targets):
+                raise ValueError('ABCD checks require all ABCD targets to be masked; use all_validation or delayed_photon_abcd')
+            candidates = jobs if len(jobs) == 1 else [job for job in jobs if job[0].name == args.band_check_point]
+            if len(candidates) != 1:
+                raise ValueError(f'Band-check point not found: {args.band_check_point}; provide a point directory or --band-check-point')
+            band_point = candidates[0][0]
     except (FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
@@ -190,12 +243,19 @@ def main() -> int:
     print(f"Model: {args.model}; mask: {args.mask}; target channels: {len(targets)}")
     print(f"Found {len(jobs)} datacard(s) under {input_dir}")
     print(f"Mask manifest: {manifest}")
+    if args.robust_hesse:
+        print('Robust Hesse enabled: strategy 2; tolerance 0.01; no covariance-warning override')
+    if band_point:
+        print(f'ABCD band check: {band_point.name}; counts {args.band_toys}; seeds {args.band_seeds}')
 
     completed = 0
     skipped = 0
     failures: List[Tuple[Path, Path, Optional[int], str]] = []
 
     for card_dir, card in jobs:
+        do_band_check = card_dir == band_point
+        if args.band_check_only and not do_band_check:
+            continue
         try:
             channels = card_channels(card)
             validate_card(card, channels, targets, model_config)
@@ -209,11 +269,32 @@ def main() -> int:
         fit_log = card_dir / f"{output_stem}.log"
         workspace = card_dir / WORKSPACE_NAME
         workspace_log = card_dir / "text2workspace_channel_masks.log"
+        settings_file = card_dir / f"{output_stem}.settings.json"
+        settings = {
+            'model': args.model, 'mask': args.mask, 'robust_hesse': args.robust_hesse,
+            'num_toys_for_shapes': args.num_toys_for_shapes or 200,
+            'seed': args.seed if args.seed is not None else 123456,
+            'card_sha256': sha256(card), 'manifest_sha256': sha256(manifest),
+        }
+        check_quality = args.robust_hesse or args.num_toys_for_shapes is not None or args.seed is not None
+        skip_production = not args.band_check_only and output.exists() and not args.force
 
-        if output.exists() and not args.force:
+        if skip_production:
             print(f"Skipping {card_dir.name}: {output.name} already exists (use --force to rerun)")
             skipped += 1
-            continue
+            if check_quality and not args.dry_run:
+                try:
+                    saved_settings = json.loads(settings_file.read_text())
+                    if saved_settings.get('settings') != settings:
+                        raise ValueError('existing fit settings differ or are unrecorded; use --force for the requested options')
+                    inspection = inspect_fit_output(output, targets, fit_log, args.robust_hesse)
+                    if not inspection['quality_ok']:
+                        raise ValueError('; '.join(inspection['issues']))
+                except (OSError, ValueError, RuntimeError, ImportError) as exc:
+                    failures.append((card_dir, fit_log, None, str(exc)))
+                    print(f'  FAILED existing-output verification: {exc}')
+            if not do_band_check:
+                continue
 
         need_workspace = (
             args.force
@@ -225,22 +306,22 @@ def main() -> int:
             "--channel-masks",
             "-o", workspace.name,
         ]
-        mask_parameters = [f"mask_{channel}=0" for channel in channels]
-        mask_parameters.extend(f"mask_{channel}=1" for channel in targets)
-        combine_command = [
-            "combine", *FIT_OPTIONS,
-            "-d", workspace.name,
-            "--setParameters", ",".join(mask_parameters),
-            "-n", f"_masked_{args.mask}",
-        ]
+        combine_command = fit_command(workspace.name, channels, targets, f'_masked_{args.mask}',
+                                      args.robust_hesse, args.num_toys_for_shapes, args.seed)
 
-        print(f"Running masked background fit for {card_dir.name}")
+        print(f"Processing masked background fit for {card_dir.name}")
         if args.dry_run:
             if need_workspace:
                 print(f"  (cd {card_dir} && {' '.join(workspace_command)})")
             else:
                 print(f"  (reuse {workspace})")
-            print(f"  (cd {card_dir} && {' '.join(combine_command)})")
+            if not args.band_check_only and not skip_production:
+                print(f"  (cd {card_dir} && {shlex.join(combine_command)})")
+            if do_band_check:
+                run_band_check(card, workspace, channels, targets, abcd_targets, args.mask,
+                               args.robust_hesse, args.band_toys, args.band_seeds,
+                               args.band_relative_tolerance, args.band_central_tolerance,
+                               run_logged, force=args.force, dry_run=True)
             continue
 
         if need_workspace:
@@ -255,20 +336,29 @@ def main() -> int:
                 print(f"  FAILED to create {workspace.name}; see {workspace_log}")
                 continue
 
-        try:
-            rc = run_logged(combine_command, card_dir, fit_log)
-        except OSError as exc:
-            failures.append((card_dir, fit_log, None, f"could not launch combine: {exc}"))
-            print(f"  FAILED to launch combine: {exc}")
-            continue
-
-        if rc != 0 or not output.is_file():
-            reason = "Combine exited with an error" if rc != 0 else f"expected {output.name} was not created"
-            failures.append((card_dir, fit_log, rc, reason))
-            print(f"  FAILED ({reason}); see {fit_log}")
-        else:
-            completed += 1
-            print(f"  Wrote {output}")
+        if not args.band_check_only and not skip_production:
+            try:
+                rc = run_logged(combine_command, card_dir, fit_log)
+                if rc != 0 or not output.is_file():
+                    raise ValueError(f'Combine exit {rc}; expected {output.name}')
+                inspection = inspect_fit_output(output, targets, fit_log, args.robust_hesse) if check_quality else None
+                write_json(settings_file, {'settings': settings, 'command': combine_command,
+                                           'inspection': inspection})
+                if inspection is not None and not inspection['quality_ok']:
+                    raise ValueError('; '.join(inspection['issues']))
+                completed += 1
+                print(f"  Wrote {output}")
+            except (OSError, ValueError, RuntimeError, ImportError) as exc:
+                failures.append((card_dir, fit_log, None, str(exc)))
+                print(f'  FAILED: {exc}; see {fit_log}')
+        if do_band_check:
+            report = run_band_check(card, workspace, channels, targets, abcd_targets, args.mask,
+                                    args.robust_hesse, args.band_toys, args.band_seeds,
+                                    args.band_relative_tolerance, args.band_central_tolerance,
+                                    run_logged, force=args.force)
+            if report['status'] != 'stable_with_tested_samples':
+                summary = card_dir / f'band_stability_{args.mask}' / 'band_stability_summary.md'
+                failures.append((card_dir, summary, None, f"ABCD band check: {report['status']}"))
 
     if args.dry_run:
         print(f"Dry run complete: {len(jobs)} card(s) inspected; no outputs were created")
