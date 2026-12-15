@@ -105,7 +105,10 @@ def limit_values(row: dict[str, Any], unit: str) -> dict[str, float]:
 
 def label_mass(row: dict[str, Any]) -> str:
     mass = row.get("mass", [row.get("m_parent"), row.get("m_n2"), row.get("m_n1")])
-    return f"mParent={mass[0]} GeV, mN2={mass[1]} GeV, mN1={mass[2]} GeV"
+    label = f"mParent={mass[0]} GeV, mN2={mass[1]} GeV, mN1={mass[2]} GeV"
+    if row.get("late_time_cut") is not None:
+        label += "\n%s, WPTS boundary %g" % (row.get("model", ""), float(row["late_time_cut"]))
+    return label
 
 
 def finish_axis(ax: Any, unit: str) -> None:
@@ -336,7 +339,7 @@ def apply_reliability_decisions(rows: list[dict[str, Any]], path: Path,
             continue
         # Check available scope metadata so a v54/Run2/other-BR result cannot
         # accidentally inherit an AdjAmp FullRegions decision.
-        mismatches = [field for field in ("selection", "skim_set", "years", "br")
+        mismatches = [field for field in scope_fields + ("late_time_cut", "timing_tag")
                       if decision.get(field) is not None and original.get(field) != decision[field]]
         if mismatches:
             continue
@@ -364,12 +367,13 @@ def apply_reliability_decisions(rows: list[dict[str, Any]], path: Path,
         template = next((candidate for candidate in rows
                          if base_point_key(candidate)[:3] == key[:3]
                          and all(candidate.get(field) == decision.get(field)
-                                 for field in ("selection", "skim_set", "years", "br"))), {})
+                                 for field in scope_fields + tuple(k for k in ("late_time_cut", "timing_tag") if k in decision))), {})
         row = {
             "run": payload.get("scan_label", "CtauScan"),
             "model": decision.get("model"), "selection": decision.get("selection"),
             "skim_set": decision.get("skim_set"), "years": decision.get("years"),
             "br": decision.get("br"), "signal": decision.get("signal"),
+            **{k: decision[k] for k in ("late_time_cut", "timing_tag") if k in decision},
             "mass": list(mass), "m_parent": mass[0], "m_n2": mass[1], "m_n1": mass[2],
             "ctau_cm": float(decision["ctau_cm"]), "lumi_fb": template.get("lumi_fb"),
             "signal_point": decision.get("bfi_signal"), "limits": {},

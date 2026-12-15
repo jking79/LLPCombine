@@ -450,6 +450,60 @@ reliability checks are aggregate SR checks; individual channel statistics and
 large upward lifetime-reweighting warnings are recorded for review but do not
 automatically exclude a point.
 
+For the **adjAmp WPTS 2.25** scan, supply the timing sidecar manifest as an
+option. Run from `LLPCombine` on LPC:
+
+```bash
+python3 runCtauLimitScan.py prepare --sidecar-manifest late_time_sidecars_cut2p25/sidecar_manifest.json --threads 8 --batch 8 --dry-run
+```
+
+```bash
+python3 runCtauLimitScan.py prepare --sidecar-manifest late_time_sidecars_cut2p25/sidecar_manifest.json --threads 8 --batch 8
+```
+
+The manifest's threshold determines the default directory name,
+`ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/`. The driver forwards the manifest
+to Python BFI for both current adjAmp FullRegions analysis configs. The default
+lifetime grid and automatic source selection also apply to this production.
+Review that directory's `reliability_decisions.csv` and edit the JSON `include`
+choices if needed. Then run:
+
+```bash
+python3 runCtauLimitScan.py limits --sidecar-manifest late_time_sidecars_cut2p25/sidecar_manifest.json
+```
+
+An explicit `--output-dir` can be used on both stages. The limits stage also
+accepts just that directory and inherits the saved timing selection. It does
+not reread skims or require access to the sidecar ROOT files. It verifies the
+prepared timing identity and config hashes before building the cards. Passing
+a different timing manifest for an existing scan is rejected. `prepare --force`
+recomputes the BFI JSONs and refreshes decisions; it does not retain manual
+`include` edits. BFI's selection cache remains available. Rerunning `limits`
+rebuilds the selected cards and their limit results.
+
+Successful limits production writes `llpresults_local_ctau_scan.yaml` **inside
+the scan directory**, with paths relative to it. Export and plot from
+`LLPCombine` either on LPC or after copying the scan directory locally:
+
+```bash
+python3 macro/llpresults_local.py export ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/llpresults_local_ctau_scan.yaml -o ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/analysis_results.json
+```
+
+```bash
+python3 macro/PlotCtauLimits.py ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/analysis_results.json --reliability-decisions ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/reliability_decisions.json --output-dir ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/plots
+```
+
+This produces one curve per search and mass point with at least one included
+result. WPTS 2.25 is retained in the result metadata and plot context. Timing
+metadata must match the reliability file, and excluded lifetimes leave gaps.
+Add `--expected-only` to omit the observed curve, or `--unit fb` to plot cross
+section limits. The shared y-axis range remains 0.01 to 1000, with the existing
+SMS and GMSB reference lines. Copy the whole scan directory back for review,
+including BFI and efficiency summaries, decisions, cards, limit ROOT files and
+JSONs, the generated results YAML, logs and any plots. No Validation fits or
+GoF products are required for this scan. Without `--sidecar-manifest`, the
+original default scan and timing selections stored in the skims are used.
+
 For an expected mass-plane map at a particular lifetime, `macro/PlotLimits.py`
 accepts `--ctau` in cm and defaults to 10. For example, add `--ctau 50` to make
 the map at 50 cm. Rerun the command once per lifetime; each map is labeled and

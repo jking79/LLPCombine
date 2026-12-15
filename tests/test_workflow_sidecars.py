@@ -52,7 +52,9 @@ class SidecarWorkflowTests(unittest.TestCase):
                         self.assertEqual("RunAndCollectLimits.py" in text,
                                          mode == "-FullComboAdjAmp" and stage != "--bfi-only")
                         if mode == "-FullComboAdjAmp" and stage != "--bfi-only":
-                            self.assertEqual(text.count("_" + tag + "_gogoGZ_limits.json"), 2)
+                            self.assertEqual(sum(line.strip().startswith("limits JSON:")
+                                                 and line.endswith("_" + tag + "_gogoGZ_limits.json")
+                                                 for line in text.splitlines()), 2)
             for analysis in workflow.ADJAMP_ANALYSES["full"]:
                 selected = replace(analysis, manifest=self.manifest, late_time_cut=cut)
                 self.assertEqual(workflow.timing_tag(selected), tag)
