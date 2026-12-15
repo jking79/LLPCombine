@@ -6,6 +6,7 @@ Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -ValidateCombo             # v54 inputs
     python3 runLLPWorkflow.py -FullComboAdjAmp           # adjAmp inputs
     python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
+    python3 runLLPWorkflow.py -FullComboAdjAmp --robust-hesse --dry-run
 
 The AdjAmp variants run Python BFI/BF, then FitDiagnostics and (for FullCombo)
 RunAndCollectLimits for both analyses. v54 Validation also uses Python with
@@ -19,6 +20,7 @@ import argparse
 import json
 import math
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -191,6 +193,7 @@ def check_tools(workflow: Workflow) -> None:
     else:
         required = [ROOT / str(workflow.bfi_binary), ROOT / "BF.x"]
     required.append(ROOT / "runFitDiagnostics.py")
+    required.append(ROOT / "macro" / "masked_fit_tools.py")
     if workflow.kind == "full":
         required.append(ROOT / "macro" / "RunAndCollectLimits.py")
     missing = [str(path.relative_to(ROOT)) for path in required if not path.is_file()]
@@ -277,6 +280,20 @@ def validate_limits(analysis: Analysis, points: list[Path]) -> None:
         )
 
 
+def fit_diagnostics_command(fit_root, force=False, robust_hesse=False,
+                            shape_toys=None, seed=None) -> list[str]:
+    command = [sys.executable, 'runFitDiagnostics.py', str(fit_root)]
+    if force:
+        command.append('--force')
+    if robust_hesse:
+        command.append('--robust-hesse')
+    if shape_toys is not None:
+        command.extend(['--num-toys-for-shapes', str(shape_toys)])
+    if seed is not None:
+        command.extend(['--seed', str(seed)])
+    return command
+
+
 def run_analysis(
     analysis: Analysis,
     workflow: Workflow,
@@ -287,10 +304,15 @@ def run_analysis(
     bfi_only: bool,
     from_bfi: bool,
     dry_run: bool,
+    robust_hesse: bool = False,
+    fitdiag_shape_toys: int | None = None,
+    fitdiag_seed: int | None = None,
 ) -> None:
     print(f"\n=== {analysis.label} ({workflow.skim_version}, {workflow.kind}) ===")
     json_path = output_json_path(analysis)
     fit_root = card_root(analysis)
+    fitdiag_command = fit_diagnostics_command(fit_root, force, robust_hesse,
+                                             fitdiag_shape_toys, fitdiag_seed)
 
     if workflow.sample_tool:
         bfi_command = [
@@ -328,7 +350,9 @@ def run_analysis(
             print("  validation targets: actual VR data (selection-checked); requires current blinding_metadata")
         if not bfi_only:
             print(" ", " ".join(bf_command))
-            print("  python3 runFitDiagnostics.py", fit_root.relative_to(ROOT))
+            preview = ['python3', 'runFitDiagnostics.py', str(fit_root.relative_to(ROOT)),
+                       *fitdiag_command[3:]]
+            print(' ', shlex.join(preview))
             if workflow.kind == "full":
                 print(f"  python3 macro/RunAndCollectLimits.py --directory {fit_root.relative_to(ROOT)}/ --signal {SIGNAL}")
                 print("  limits JSON:", limits_json(analysis).relative_to(ROOT))
@@ -361,9 +385,6 @@ def run_analysis(
         raise WorkflowError(f"BF reported success but no {SIGNAL} datacards were found under {fit_root}")
     print(f"Found {len(points)} {SIGNAL} signal-point datacard(s).")
 
-    fitdiag_command = [sys.executable, "runFitDiagnostics.py", str(fit_root)]
-    if force:
-        fitdiag_command.append("--force")
     run_logged(
         f"{analysis.label} FitDiagnostics",
         fitdiag_command,
@@ -387,7 +408,7 @@ def run_analysis(
         validate_limits(analysis, points)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Run the combined Run2+Run3 LLPCombine workflow for v54 or AdjAmp skims.")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("-FullCombo", dest="workflow", action="store_const", const="full_v54",
@@ -408,10 +429,20 @@ def main() -> int:
     )
     parser.add_argument("--sidecar-manifest", type=Path,
                         help="AdjAmp timing sidecars; the manifest threshold sets the output tag")
+    parser.add_argument('--robust-hesse', action='store_true',
+                        help='pass opt-in robust Hesse settings to FitDiagnostics for both analyses')
+    parser.add_argument('--fitdiag-shape-toys', type=int,
+                        help='FitDiagnostics covariance resampling count; does not change limit settings')
+    parser.add_argument('--fitdiag-seed', type=int,
+                        help='FitDiagnostics seed; does not change limit settings')
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--bfi-only", action="store_true", help="write BFI JSONs for both analyses and stop")
     stages.add_argument("--from-bfi", action="store_true", help="start BF from the existing BFI JSONs")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.fitdiag_shape_toys is not None and args.fitdiag_shape_toys <= 0:
+        parser.error('--fitdiag-shape-toys must be positive')
+    if args.fitdiag_seed is not None and args.fitdiag_seed <= 0:
+        parser.error('--fitdiag-seed must be positive')
 
     workflow = WORKFLOWS[args.workflow]
     try:
@@ -450,7 +481,10 @@ def main() -> int:
                     print(f"  {path.relative_to(ROOT)}")
             for analysis in analyses:
                 run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
-                             args.bfi_only, args.from_bfi, True)
+                             args.bfi_only, args.from_bfi, True,
+                             robust_hesse=args.robust_hesse,
+                             fitdiag_shape_toys=args.fitdiag_shape_toys,
+                             fitdiag_seed=args.fitdiag_seed)
             print("\nDry run only; no outputs were created.")
             return 0
 
@@ -460,7 +494,10 @@ def main() -> int:
         print(f"Logs: {log_dir.relative_to(ROOT)}")
         for analysis in analyses:
             run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
-                         args.bfi_only, args.from_bfi, False)
+                         args.bfi_only, args.from_bfi, False,
+                         robust_hesse=args.robust_hesse,
+                         fitdiag_shape_toys=args.fitdiag_shape_toys,
+                         fitdiag_seed=args.fitdiag_seed)
         print("\nWorkflow completed successfully.")
         return 0
     except (WorkflowError, OSError, json.JSONDecodeError) as exc:

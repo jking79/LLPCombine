@@ -111,6 +111,49 @@ limit tools. Python BFI defaults to 8 ROOT threads and batches of 8 inputs;
 override them with `--threads` and `--batch`. Fast1 samples remain under
 separate `gogoGZFAST*` SampleTool keys and are not selected by these workflows.
 
+The workflow accepts `--robust-hesse` as an opt-in **FitDiagnostics** setting
+for both searches. It forwards strategy 2, tolerance 0.01 and robust Hesse to
+the normal `runFitDiagnostics.py` stage. `--fitdiag-shape-toys N` and
+`--fitdiag-seed S` forward its resampling count and seed. These options do not
+change BFI, BF or the AsymptoticLimits command. For example, preview future
+FullRegions production with the current sidecars:
+
+```bash
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p25/sidecar_manifest.json --robust-hesse --dry-run
+```
+
+`runFitDiagnostics.py` now verifies **both** `fit_b` and `fit_s` by default:
+fit status, covariance quality, finite positive-definite covariance,
+floating-parameter retention, covariance warnings, and saved background-error
+arrays. Fixed source bins may have zero error, but missing/nonfinite errors or
+an all-zero saved band fail validation. A failed S+B fit is reported separately
+from a usable background-only fit; either failure returns nonzero and stops the
+workflow before limits. This is a numerical check, not a statistical-coverage
+validation. The inspection requires PyROOT and NumPy in the active environment.
+Robust Hesse remains off unless requested; externally supplied `covQual=-1`
+matrices are accepted only with that option and the other checks passing.
+
+To update **only FitDiagnostics on existing cards**, use the direct runner:
+
+```bash
+python3 runFitDiagnostics.py datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears_latecut2p25 --robust-hesse --force
+python3 runFitDiagnostics.py datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears_latecut2p25 --robust-hesse --force
+```
+
+The direct runner also accepts `--num-toys-for-shapes N` and `--seed S`.
+It preserves the `fitDiagnostics_yield.root` name and writes
+`fitDiagnostics_yield.checks.json` with per-fit results. New executions also
+write `fitDiagnostics_yield.settings.json` with numerical settings and hashes
+of the card, ROOT file and log. Existing outputs are rechecked, rather than
+accepted just because a file exists. Legacy settings are marked unrecorded;
+requesting new options or encountering mismatched provenance requires `--force`.
+
+Use the direct runner for the diagnostic-only refresh above: the full
+workflow's `--force` also rebuilds cards and replaces their prior per-point
+outputs, including masked-fit and GoF files. A future complete production uses
+the workflow option; it is not necessary to rebuild BFI/cards to update an
+existing FitDiagnostics result.
+
 ### Validation closure fits with held-out channels
 
 The four master Validation analysis YAMLs explicitly set

@@ -8,24 +8,28 @@ Usage from the LLPCombine directory:
 Pass one signal-point directory to run only that card. Results and logs are
 written next to each card as fitDiagnostics_yield.root and
 fitDiagnostics_yield.log.
+
+Every run verifies both fit_b and fit_s covariances and saved background
+errors. --robust-hesse opts into strategy 2, tolerance 0.01 and robust Hesse.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from macro.masked_fit_tools import (
+    BASE_FIT_OPTIONS, covariance_options, inspect_fit_output, sha256, write_json,
+)
+
 
 OUTPUT_STEM = "fitDiagnostics_yield"
-COMBINE_OPTIONS = (
-    "-M", "FitDiagnostics",
-    "--saveShapes",
-    "--saveWithUncertainties",
-    "--saveOverallShapes",
-)
+COMBINE_OPTIONS = BASE_FIT_OPTIONS
 
 
 def find_card_directories(input_dir: Path) -> List[Tuple[Path, Path]]:
@@ -66,7 +70,38 @@ def tail(path: Path, nlines: int = 20) -> str:
         return "(could not read the log)\n"
 
 
-def main() -> int:
+def card_channels(card: Path) -> List[str]:
+    rows = [line.split() for line in card.read_text().splitlines()]
+    shapes = {row[2] for row in rows if len(row) >= 4 and row[:2] == ['shapes', '*']
+              and row[2] != '*'}
+    bins = {name for row in rows if row and row[0] == 'bin' for name in row[1:]}
+    channels = sorted(bins or shapes)
+    if not channels:
+        raise ValueError(f'No channel labels found in {card}')
+    return channels
+
+
+def inspect_diagnostics(output: Path, card: Path, log: Path, robust_hesse: bool) -> dict:
+    channels = card_channels(card)
+    fits = {}
+    for kind in ['fit_b', 'fit_s']:
+        try:
+            fits[kind] = inspect_fit_output(
+                output, channels, log, robust_hesse, fit_kind=kind,
+                require_masks=False, allow_zero_errors=True,
+            )
+        except (OSError, ValueError, RuntimeError, ImportError) as exc:
+            fits[kind] = {'quality_ok': False, 'issues': [str(exc)], 'fit_kind': kind}
+    return {
+        'schema': 'llpcombine-fit-diagnostics-checks-v1',
+        'quality_ok': all(item['quality_ok'] for item in fits.values()),
+        'fits': fits, 'card_sha256': sha256(card),
+        'root_sha256': sha256(output), 'log_sha256': sha256(log),
+        'statistical_coverage_validated': False,
+    }
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description="Run Combine FitDiagnostics for every SMS datacard in a directory."
     )
@@ -81,7 +116,16 @@ def main() -> int:
     parser.add_argument(
         "--force", action="store_true", help="rerun points that already have the output ROOT file"
     )
-    args = parser.parse_args()
+    parser.add_argument('--robust-hesse', action='store_true',
+                        help='opt into strategy 2, tolerance 0.01 and --robustHesse 1')
+    parser.add_argument('--num-toys-for-shapes', type=int,
+                        help='covariance resampling count (Combine default: 200)')
+    parser.add_argument('--seed', type=int, help='Combine seed (default: 123456)')
+    args = parser.parse_args(argv)
+    if args.num_toys_for_shapes is not None and args.num_toys_for_shapes <= 0:
+        parser.error('--num-toys-for-shapes must be positive')
+    if args.seed is not None and args.seed <= 0:
+        parser.error('--seed must be positive')
 
     input_dir = args.datacard_dir.expanduser().resolve()
     try:
@@ -91,6 +135,9 @@ def main() -> int:
         return 2
 
     print(f"Found {len(jobs)} datacard(s) under {input_dir}")
+    print('Checking both background-only and signal-plus-background fit outputs.')
+    if args.robust_hesse:
+        print('Robust Hesse enabled: strategy 2; tolerance 0.01')
     completed = 0
     skipped = 0
     failures: List[Tuple[Path, Path, Optional[int], str]] = []
@@ -98,46 +145,83 @@ def main() -> int:
     for card_dir, card in jobs:
         output = card_dir / f"{OUTPUT_STEM}.root"
         log = card_dir / f"{OUTPUT_STEM}.log"
-        if output.exists() and not args.force:
-            print(f"Skipping {card_dir.name}: {output.name} already exists (use --force to rerun)")
-            skipped += 1
-            continue
-
-        command = ["combine", *COMBINE_OPTIONS, "-d", card.name, "-n", "_yield"]
-        print(f"Running FitDiagnostics for {card_dir.name}")
+        settings_path = card_dir / f'{OUTPUT_STEM}.settings.json'
+        checks_path = card_dir / f'{OUTPUT_STEM}.checks.json'
+        settings = {
+            'card_sha256': sha256(card), 'robust_hesse': args.robust_hesse,
+            'num_toys_for_shapes': args.num_toys_for_shapes or 200,
+            'seed': args.seed if args.seed is not None else 123456,
+        }
+        explicit_options = args.robust_hesse or args.num_toys_for_shapes is not None or args.seed is not None
+        existing = output.exists() and not args.force
+        command = ['combine', *COMBINE_OPTIONS, '-d', card.name, '-n', '_yield',
+                   *covariance_options(args.robust_hesse, args.num_toys_for_shapes, args.seed)]
         if args.dry_run:
-            print(f"  (cd {card_dir} && {' '.join(command)})")
+            if existing:
+                print(f'  Would verify existing {output}; use --force to apply new options/rerun')
+            else:
+                print(f"  (cd {card_dir} && {shlex.join(command)})")
             continue
 
+        inspection = None
+        recorded_settings = None
         try:
-            with log.open("w") as log_file:
-                result = subprocess.run(
-                    command,
-                    cwd=card_dir,
-                    stdout=log_file,
-                    stderr=subprocess.STDOUT,
-                    check=False,
-                )
-            if result.returncode != 0:
-                failures.append((card_dir, log, result.returncode, "Combine exited with an error"))
-                print(f"  FAILED (exit {result.returncode}); see {log}")
-            elif not output.is_file():
-                failures.append(
-                    (card_dir, log, result.returncode, "expected output ROOT file was not created")
-                )
-                print(f"  FAILED (no {output.name}); see {log}")
+            if existing:
+                print(f'Checking existing FitDiagnostics for {card_dir.name}')
+                if settings_path.is_file():
+                    record = json.loads(settings_path.read_text())
+                    recorded_settings = record.get('settings')
+                    if recorded_settings != settings:
+                        raise ValueError('existing fit settings/input card differ; use --force to regenerate')
+                    if (record.get('root_sha256') != sha256(output)
+                            or not log.is_file() or record.get('log_sha256') != sha256(log)):
+                        raise ValueError('existing ROOT/log files differ from their settings record; use --force')
+                elif explicit_options:
+                    raise ValueError('existing numerical settings are unrecorded; use --force to apply the requested options')
+            else:
+                print(f'Running FitDiagnostics for {card_dir.name}')
+                with log.open('w') as log_file:
+                    result = subprocess.run(command, cwd=card_dir, stdout=log_file,
+                                            stderr=subprocess.STDOUT, check=False)
+                if result.returncode != 0:
+                    raise ValueError(f'Combine exited with code {result.returncode}')
+                if not output.is_file():
+                    raise ValueError(f'expected {output.name} was not created')
+                recorded_settings = settings
+                write_json(settings_path, {'settings': settings, 'command': command,
+                                          'root_sha256': sha256(output), 'log_sha256': sha256(log)})
+            inspection = inspect_diagnostics(output, card, log, args.robust_hesse)
+            inspection['recorded_fit_settings'] = recorded_settings
+            inspection['requested_settings'] = settings
+            write_json(checks_path, inspection)
+            if not inspection['quality_ok']:
+                reasons = [f"{kind}: {issue}" for kind, item in inspection['fits'].items()
+                           for issue in item['issues']]
+                raise ValueError('; '.join(reasons))
+            if existing:
+                skipped += 1
+                print(f'  Verified both existing fits; checks: {checks_path}')
             else:
                 completed += 1
-                print(f"  Wrote {output}")
-        except OSError as exc:
+                print(f'  Wrote and verified {output}')
+        except (OSError, ValueError, RuntimeError, ImportError) as exc:
             failures.append((card_dir, log, None, str(exc)))
-            print(f"  FAILED to launch Combine: {exc}")
+            if inspection is None:
+                try:
+                    write_json(checks_path, {
+                        'schema': 'llpcombine-fit-diagnostics-checks-v1', 'quality_ok': False,
+                        'issues': [str(exc)], 'requested_settings': settings,
+                        'recorded_fit_settings': recorded_settings,
+                    })
+                except OSError:
+                    pass  # preserve the original failure if the report cannot be written
+            print(f'  FAILED: {exc}; see {log} and {checks_path.name} when available')
 
     if args.dry_run:
-        print(f"Dry run complete: {len(jobs)} command(s) shown")
+        print(f"Dry run complete: {len(jobs)} datacard(s) inspected; no outputs changed")
         return 0
 
-    print(f"FitDiagnostics complete: {completed} ran, {skipped} skipped, {len(failures)} failed")
+    print(f"FitDiagnostics complete: {completed} ran, {skipped} existing outputs verified, {len(failures)} failed")
     for card_dir, log, code, reason in failures:
         print(f"\n{card_dir.name}: {reason}" + (f" (exit {code})" if code is not None else ""))
         print(tail(log), end="")

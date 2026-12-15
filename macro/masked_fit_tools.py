@@ -1,4 +1,4 @@
-"""Command construction, covariance checks and resampling stability for masked fits.
+"""Shared FitDiagnostics covariance checks and masked-band resampling stability.
 
 ROOT/NumPy are imported only when inspecting a completed fit. Dry runs need
 only the Python standard library. All stability outputs are separate from the
@@ -16,10 +16,11 @@ import shlex
 from statistics import median
 
 
-FIT_OPTIONS = (
+BASE_FIT_OPTIONS = (
     '-M', 'FitDiagnostics', '--saveShapes', '--saveWithUncertainties',
-    '--saveOverallShapes', '--skipSBFit',
+    '--saveOverallShapes',
 )
+FIT_OPTIONS = (*BASE_FIT_OPTIONS, '--skipSBFit')
 ROBUST_OPTIONS = (
     '--cminDefaultMinimizerStrategy', '2',
     '--cminDefaultMinimizerTolerance', '0.01', '--robustHesse', '1',
@@ -30,23 +31,29 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def covariance_options(robust_hesse=False, shape_toys=None, seed=None):
+    options = []
+    if robust_hesse:
+        options.extend(ROBUST_OPTIONS)
+        options.extend(['-v', '1'])  # retain covariance/drop diagnostics in the log
+    if shape_toys is not None:
+        options.extend(['--numToysForShapes', str(shape_toys)])
+    if seed is not None:
+        options.extend(['-s', str(seed)])
+    return options
+
+
 def fit_command(workspace, channels, targets, name, robust_hesse=False,
                 shape_toys=None, seed=None):
     target_set = set(targets)
     parameters = ','.join(f'mask_{ch}={int(ch in target_set)}' for ch in sorted(channels))
-    command = ['combine', *FIT_OPTIONS, '-d', str(workspace),
-               '--setParameters', parameters, '-n', name]
-    if robust_hesse:
-        command.extend(ROBUST_OPTIONS)
-        command.extend(['-v', '1'])  # retain covariance/drop diagnostics in the log
-    if shape_toys is not None:
-        command.extend(['--numToysForShapes', str(shape_toys)])
-    if seed is not None:
-        command.extend(['-s', str(seed)])
-    return command
+    return ['combine', *FIT_OPTIONS, '-d', str(workspace),
+            '--setParameters', parameters, '-n', name,
+            *covariance_options(robust_hesse, shape_toys, seed)]
 
 
-def inspect_fit_output(path, targets, log_path, robust_hesse=False):
+def inspect_fit_output(path, targets, log_path, robust_hesse=False, *,
+                       fit_kind='fit_b', require_masks=True, allow_zero_errors=False):
     """Validate saved covariance and target errors, including externally supplied Hesse.
 
     This checks numerical quality, not statistical coverage or completeness of
@@ -56,26 +63,37 @@ def inspect_fit_output(path, targets, log_path, robust_hesse=False):
     import ROOT
 
     issues = []
-    result = {'quality_ok': False, 'issues': issues, 'parameters': {}, 'targets': {}}
+    if fit_kind not in ('fit_b', 'fit_s'):
+        raise ValueError(f'Unsupported FitDiagnostics result: {fit_kind}')
+    shape_folder = 'shapes_fit_b' if fit_kind == 'fit_b' else 'shapes_fit_s'
+    result = {'quality_ok': False, 'issues': issues, 'parameters': {}, 'targets': {},
+              'fit_kind': fit_kind, 'shape_folder': shape_folder}
     log = Path(log_path).read_text(errors='replace')
     dropped = [line for line in log.splitlines() if re.search(r'\bdropp(?:ed|ing)\b', line, re.I)]
     result['dropped_parameter_messages'] = dropped
     if dropped:
         issues.append('parameters were dropped from the Hessian')
-    if 'Unable to determine uncertainties' in log:
+    label = 'b-only' if fit_kind == 'fit_b' else 's+b'
+    warnings = [line for line in log.splitlines()
+                if 'Unable to determine uncertainties' in line
+                and (label in line or ('b-only' not in line and 's+b' not in line))]
+    if warnings:
         issues.append('Combine reported unreliable covariance/disabled uncertainty saving')
     masks = {name: float(value) for name, value in re.findall(
         r'Set Default Value of Parameter (mask_\S+) To : (\S+)', log)}
-    if not masks or {name[5:] for name, value in masks.items() if value == 1} != set(targets):
+    masked = {name[5:] for name, value in masks.items() if value == 1}
+    if require_masks and (not masks or masked != set(targets)):
         issues.append('logged channel-mask assignments do not match the requested holdout')
+    if not require_masks and masked:
+        issues.append('unmasked FitDiagnostics log unexpectedly contains active channel masks')
     result['masked_channels'] = sorted(name[5:] for name, value in masks.items() if value == 1)
     root_file = ROOT.TFile.Open(str(path))
     if not root_file or root_file.IsZombie():
         raise ValueError(f'Cannot open fit output: {path}')
     try:
-        fit = root_file.Get('fit_b')
+        fit = root_file.Get(fit_kind)
         if not fit:
-            raise ValueError(f'Missing fit_b in {path}')
+            raise ValueError(f'Missing {fit_kind} in {path}')
         result.update(status=int(fit.status()), covQual=int(fit.covQual()),
                       edm=float(fit.edm()), invalid_nll=int(fit.numInvalidNLL()))
         if fit.status() != 0:
@@ -106,20 +124,24 @@ def inspect_fit_output(path, targets, log_path, robust_hesse=False):
             if not math.isfinite(value) or not math.isfinite(error) or error <= 0:
                 issues.append(f'nonfinite value or nonpositive parameter error: {par.GetName()}')
         for channel in targets:
-            hist = root_file.Get(f'shapes_fit_b/{channel}/total_background')
+            hist = root_file.Get(f'{shape_folder}/{channel}/total_background')
             if not hist or hist.GetNbinsX() != 1:
                 issues.append(f'missing single-bin background shape: {channel}')
                 continue
             value, error = float(hist.GetBinContent(1)), float(hist.GetBinError(1))
             entry = {'value': value, 'error': error}
             for component in ['bkg', 'bkgprompt']:
-                shape = root_file.Get(f'shapes_fit_b/{channel}/{component}')
+                shape = root_file.Get(f'{shape_folder}/{channel}/{component}')
                 if shape:
                     entry[component] = {'value': float(shape.GetBinContent(1)),
                                         'error': float(shape.GetBinError(1))}
             result['targets'][channel] = entry
-            if not math.isfinite(value) or value < 0 or not math.isfinite(error) or error <= 0:
+            if (not math.isfinite(value) or value < 0 or not math.isfinite(error)
+                    or error < 0 or (error == 0 and not allow_zero_errors)):
                 issues.append(f'nonfinite/negative prediction or missing uncertainty: {channel}')
+        if allow_zero_errors and targets and not any(
+                entry['error'] > 0 for entry in result['targets'].values()):
+            issues.append('all checked background prediction errors are zero')
     finally:
         root_file.Close()
     result['quality_ok'] = not issues
