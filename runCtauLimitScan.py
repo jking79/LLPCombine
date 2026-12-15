@@ -322,8 +322,10 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
                    "-o", str(paths["bfi"]), str(config["analysis"])]
         if not args.force:
             bfi_cmd.append("--continue")
-        if timing:
+        if timing and timing.get("sidecar_manifest"):
             bfi_cmd.extend(["--sidecar-manifest", timing["sidecar_manifest"]])
+        elif timing and timing["timing_tag"] == "stored2p5":
+            bfi_cmd.append("--stored-wpts-2p5")
         run_logged(bfi_cmd, ROOT, paths["logs"] / "bfi.log", args.dry_run)
         manifest["models"][model] = {
             "analysis_config": str(config["analysis"].relative_to(ROOT)),
@@ -475,8 +477,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("stage", choices=["prepare", "limits"], help="prepare inputs/QC or run approved limits")
     parser.add_argument("--output-dir", default=None,
                         help="scan directory (default: ctau_scan_vAdjAmp_AllYears_Z50G50, with timing suffix for sidecars)")
-    parser.add_argument("--sidecar-manifest", type=Path,
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument("--sidecar-manifest", type=Path,
                         help="optional timing sidecar manifest, e.g. late_time_sidecars_cut2p25/sidecar_manifest.json")
+    timing.add_argument("--stored-wpts-2p5", action="store_true",
+                        help="use stored skim flags with separate stored2p5 scan outputs")
     parser.add_argument("--targets", type=parse_targets, default=DEFAULT_TARGETS,
                         metavar="CTAU,...", help="target proper decay lengths in cm")
     parser.add_argument("--profile", choices=sorted(RELIABILITY_PROFILES), default="default",
@@ -492,6 +497,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         args.timing = read_timing(args.sidecar_manifest.expanduser().resolve() if args.sidecar_manifest else None)
+        if args.stored_wpts_2p5:
+            args.timing = {"late_time_cut": 2.5, "timing_tag": "stored2p5", "manifest_identity": None}
         default_output = "ctau_scan_vAdjAmp_AllYears_Z50G50"
         if args.timing:
             default_output += "_" + args.timing["timing_tag"]

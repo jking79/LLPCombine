@@ -117,3 +117,57 @@ and limits after reviewing the yields. Replace `-FullComboAdjAmp` with
 `-ValidateComboAdjAmp` for validation. Substitute the other manifest directories
 to process their thresholds. Omitting the stage flags runs all stages. Existing
 output checks still apply independently to each timing threshold.
+
+## Stored WPTS comparison
+
+The data and signal AdjAmp skims were produced with WPTS 2.5. Use
+`--stored-wpts-2p5` to read their stored flags without attaching sidecars.
+This is a naming and provenance option, not a reclassification.
+It writes `json_stored2p5/` and appends `_stored2p5` to card and limit
+names. The untagged and sidecar outputs remain separate.
+
+```bash
+python3 runLLPWorkflow.py -FullComboAdjAmp --stored-wpts-2p5 --dry-run
+python3 runLLPWorkflow.py -FullComboAdjAmp --stored-wpts-2p5 --threads 8 --batch 8
+python3 runLLPWorkflow.py -ValidateComboAdjAmp --stored-wpts-2p5 --threads 8 --batch 8
+```
+
+The workflow uses the current AdjAmp YAMLs and stored flags for data and signal.
+FullRegions signal-region observations remain blinded. No extra sidecars or
+timing audit are required.
+
+The cτ scan uses a separate default directory with the same option:
+
+```bash
+python3 runCtauLimitScan.py prepare --stored-wpts-2p5 --threads 8 --batch 8
+python3 runCtauLimitScan.py limits --stored-wpts-2p5
+```
+
+Review `ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5/reliability_decisions.json`
+between stages. The generated results manifest in that directory can be
+exported separately from the 2.25 scan.
+
+After validation cards are built, run the masked fits and one background-only
+validation GoF per model. Use the matching tagged card sets throughout.
+
+```bash
+python3 runMaskedFitDiagnostics.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_stored2p5 --model BigGuy --mask all_validation --robust-hesse
+python3 runMaskedFitDiagnostics.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears_stored2p5 --model LittleGuy --mask all_validation
+python3 runValidationGOF.py datacards_BigGuy_NonCompressed_Validation_vAdjAmp_AllYears_stored2p5 --model BigGuy --signal-point gogoGZ_2300_1300_1000_10
+python3 runValidationGOF.py datacards_LittleGuy_Compressed_Validation_vAdjAmp_AllYears_stored2p5 --model LittleGuy --signal-point gogoGZ_2300_1300_1000_10
+python3 runSignificanceAndGOF.py datacards_BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears_stored2p5
+python3 runSignificanceAndGOF.py datacards_LittleGuy_Compressed_FullRegions_vAdjAmp_AllYears_stored2p5
+python3 macro/llpresults_local.py export config/llpresults_local_stored2p5_with_quality.yaml -o results_private/stored2p5/analysis_results.json
+```
+
+Create the parent directory for the export first. The quality manifest requires
+the significance and validation GoF summaries. The simpler
+`config/llpresults_local_stored2p5.yaml` omits them. Add
+`--mask shape_transfer` or `--mask delayed_photon_abcd` in separate
+masked-fit runs if focused fits are wanted. Use `--profile-abcd-only` with
+`--mask all_validation` to produce asymmetric interval JSONs for the
+profile plotting configs after the masked fits.
+
+Mass-plane maps can be written to their own directory with
+`macro/PlotLimits.py --output-dir plots/limits_stored2p5`. Use one input
+JSON per map and `--ctau 10` or `--ctau 50`. The default is 10 cm.

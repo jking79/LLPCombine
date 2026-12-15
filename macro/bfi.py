@@ -2231,7 +2231,7 @@ def _file_sha256(path):
         return hashlib.sha256(handle.read()).hexdigest()
 
 
-def write_blinding_provenance(path, config_path, inputs, late_cut=None):
+def write_blinding_provenance(path, config_path, inputs, late_cut=None, stored_timing=False):
     cfg = inputs.cfg
     payload = {"version": 1, "data_blinding": cfg.data_blinding,
                "full_unblind": bool(inputs.unblind), "late_time_cut": late_cut,
@@ -2239,10 +2239,13 @@ def write_blinding_provenance(path, config_path, inputs, late_cut=None):
                "blinded_bins": sorted(b.name for b in cfg.bins
                                       if data_bin_is_blinded(cfg, b.name, inputs.unblind)),
                "config_sha256": _file_sha256(config_path), "json_sha256": _file_sha256(path)}
+    if stored_timing:
+        payload["timing_tag"] = "stored2p5"
+        payload["nominal_late_time_cut"] = 2.5
     write_json(payload, blinding_provenance_path(path))
 
 
-def validate_blinding_provenance(path, config_path, expected_cut=None):
+def validate_blinding_provenance(path, config_path, expected_cut=None, stored_timing=False):
     """Reject legacy/tampered validation JSONs before resuming at the card stage."""
     meta_path = blinding_provenance_path(path)
     message = ("%s: validation BFI data provenance is missing or stale. Rerun the validation BFI step "
@@ -2259,6 +2262,7 @@ def validate_blinding_provenance(path, config_path, expected_cut=None):
         or saved.get("validation_data_bins") != sorted(cfg.validation_data_bins)
         or saved.get("blinded_bins") != []
         or saved.get("late_time_cut") != expected_cut
+        or saved.get("timing_tag") != ("stored2p5" if stored_timing else None)
         or saved.get("config_sha256") != _file_sha256(config_path)
         or saved.get("json_sha256") != _file_sha256(path)):
         raise ValueError(message)
@@ -2373,7 +2377,10 @@ def build_parser():
                    help="C++ file whose MasterDict defines the sample keys")
     p.add_argument("--samples-json", default=None,
                    help="JSON {key: [files]} that adds to / overrides the SampleTool samples")
-    p.add_argument("--sidecar-manifest", default=None,
+    timing = p.add_mutually_exclusive_group()
+    timing.add_argument("--stored-wpts-2p5", action="store_true",
+                        help="mark stored skim flags as the nominal 2.5 comparison; does not reclassify them")
+    timing.add_argument("--sidecar-manifest", default=None,
                    help="attach late-time reclassification friend trees from makeLateTimeSidecars.py; "
                         "supported skimmer timing fields in CONFIG are redirected to these branches")
     p.add_argument("--compare", default=None, metavar="REF",
@@ -2397,6 +2404,8 @@ def run_config(config_path, args, backend_factory=None):
                          "To compare with a BFI.x JSON use: bfi.py --compare REF.json CONFIG.yaml"
                          % config_path)
     sidecar = load_sidecar_manifest(args.sidecar_manifest) if args.sidecar_manifest else None
+    if args.stored_wpts_2p5 and not args.output_dir:
+        raise ValueError("--stored-wpts-2p5 requires a separate -o/--output-dir")
     if sidecar and not args.output_dir:
         raise ValueError("--sidecar-manifest requires an explicit -o/--output-dir to keep the alternate-cut "
                          "BFI JSON separate from existing results")
@@ -2423,7 +2432,8 @@ def run_config(config_path, args, backend_factory=None):
     for p in points:
         if args.skip_existing and os.path.exists(p.path):
             if cfg.data_blinding == "validation":
-                validate_blinding_provenance(p.path, config_path, expected_cut=sidecar["late_cut"] if sidecar else None)
+                validate_blinding_provenance(p.path, config_path, expected_cut=sidecar["late_cut"] if sidecar else None,
+                                             stored_timing=args.stored_wpts_2p5)
             log("  already done: %s" % p.path)
         else:
             todo.append(p)
@@ -2487,7 +2497,8 @@ def run_config(config_path, args, backend_factory=None):
         out = assemble(inputs, p, ycache, scache)
         write_json(out, p.path)
         write_blinding_provenance(p.path, config_path, inputs,
-                                  late_cut=sidecar["late_cut"] if sidecar else None)
+                                  late_cut=sidecar["late_cut"] if sidecar else None,
+                                  stored_timing=args.stored_wpts_2p5)
         write_json(signal_norms(inputs, p, scache), signal_norm_path(p.path))
         line = "  wrote %s" % p.path
         if args.compare:

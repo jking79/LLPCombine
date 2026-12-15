@@ -88,6 +88,23 @@ class SidecarWorkflowTests(unittest.TestCase):
             self.assertEqual(result, 0, text)
             self.assertNotIn("latecut", text)
 
+    def test_stored_timing_is_separate_and_does_not_use_sidecars(self):
+        for mode in ("-FullComboAdjAmp", "-ValidateComboAdjAmp"):
+            for stage in (None, "--bfi-only", "--from-bfi"):
+                args = [mode, "--stored-wpts-2p5", "--dry-run"]
+                if stage:
+                    args.append(stage)
+                result, text = self.invoke(*args)
+                self.assertEqual(result, 0, text)
+                self.assertEqual(text.count("BFI JSON: json_stored2p5/"), 2)
+                self.assertNotIn("--sidecar-manifest", text)
+                self.assertEqual("--extra stored2p5" in text, stage != "--bfi-only")
+                self.assertEqual("macro/bfi.py" in text, stage != "--from-bfi")
+        result, text = self.invoke("-FullCombo", "--stored-wpts-2p5", "--dry-run")
+        self.assertEqual(result, 1, text)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.invoke("-FullComboAdjAmp", "--stored-wpts-2p5", "--sidecar-manifest", self.manifest)
+
 
 if __name__ == "__main__":
     unittest.main()

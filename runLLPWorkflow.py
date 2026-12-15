@@ -41,6 +41,7 @@ class Analysis:
     fit_config: str
     manifest: Path | None = None
     late_time_cut: float | None = None
+    stored_timing: bool = False
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,8 @@ class WorkflowError(RuntimeError):
 
 
 def timing_tag(analysis: Analysis) -> str:
+    if analysis.stored_timing:
+        return "stored2p5"
     if analysis.manifest is None:
         return ""
     if analysis.late_time_cut is None:
@@ -162,14 +165,14 @@ def output_json_path(analysis: Analysis) -> Path:
 
     output_dir_match = re.search(r"^\s*output_dir:\s*[\"']?([^\"'\s]+)", text, re.M)
     output_dir = output_dir_match.group(1) if output_dir_match else "./json/"
-    if analysis.manifest:
+    if timing_tag(analysis):
         output_dir = "json_" + timing_tag(analysis)
     return ROOT / output_dir / output_name
 
 
 def fit_name(analysis: Analysis) -> str:
     name = yaml_value(ROOT / analysis.fit_config, "fitname")
-    return name + "_" + timing_tag(analysis) if analysis.manifest else name
+    return name + "_" + timing_tag(analysis) if timing_tag(analysis) else name
 
 
 def card_root(analysis: Analysis) -> Path:
@@ -328,6 +331,8 @@ def run_analysis(
         ]
         if analysis.manifest:
             bfi_command.extend(["--sidecar-manifest", str(analysis.manifest), "-o", str(json_path.parent)])
+        elif analysis.stored_timing:
+            bfi_command.extend(["--stored-wpts-2p5", "-o", str(json_path.parent)])
         bf_command = [
             sys.executable,
             "macro/bf.py",
@@ -336,7 +341,7 @@ def run_analysis(
             "--BFI",
             str(json_path),
         ]
-        if analysis.manifest:
+        if timing_tag(analysis):
             bf_command.extend(["--extra", timing_tag(analysis)])
     else:
         bfi_command = [str(ROOT / str(workflow.bfi_binary)), "--verbosity", "2", analysis.analysis_config]
@@ -368,7 +373,8 @@ def run_analysis(
         from macro.bfi import validate_blinding_provenance
         try:
             validate_blinding_provenance(json_path, ROOT / analysis.analysis_config,
-                                         expected_cut=analysis.late_time_cut)
+                                         expected_cut=None if analysis.stored_timing else analysis.late_time_cut,
+                                         stored_timing=analysis.stored_timing)
         except ValueError as exc:
             raise WorkflowError(str(exc)) from exc
 
@@ -427,8 +433,11 @@ def main(argv=None) -> int:
         action="store_true",
         help="allow replacing existing JSON/card outputs; BF recreates each signal card directory",
     )
-    parser.add_argument("--sidecar-manifest", type=Path,
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument("--sidecar-manifest", type=Path,
                         help="AdjAmp timing sidecars; the manifest threshold sets the output tag")
+    timing.add_argument("--stored-wpts-2p5", action="store_true",
+                        help="use stored AdjAmp flags without sidecars, in separate stored2p5 outputs")
     parser.add_argument('--robust-hesse', action='store_true',
                         help='pass opt-in robust Hesse settings to FitDiagnostics for both analyses')
     parser.add_argument('--fitdiag-shape-toys', type=int,
@@ -446,6 +455,11 @@ def main(argv=None) -> int:
 
     workflow = WORKFLOWS[args.workflow]
     try:
+        if args.stored_wpts_2p5:
+            if workflow.skim_version != "AdjAmp":
+                raise WorkflowError("Stored WPTS comparison requires an AdjAmp workflow")
+            analyses = tuple(replace(a, stored_timing=True, late_time_cut=2.5) for a in workflow.analyses)
+            workflow = replace(workflow, key=workflow.key + "_stored2p5", analyses=analyses)
         if args.sidecar_manifest:
             if workflow.skim_version != "AdjAmp":
                 raise WorkflowError("Sidecars require an AdjAmp workflow")

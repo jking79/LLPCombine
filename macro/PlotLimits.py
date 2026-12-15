@@ -613,6 +613,8 @@ def MakeCtauLimitMultipleBRs( br_dicts, sig_label, mGo=2000, mN2 = 1500, mN1 = 5
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--input", "-i", required=True, nargs='+',help="input limit .json file")
+parser.add_argument("--output-dir", type=Path, default=None,
+                    help="write plots to this directory instead of beside the first input JSON")
 parser.add_argument("--map-companion", default=None,
                     help="optional second analysis JSON to add as the compressed-region points in the 2D map; "
                          "kept separate from --input so it is not treated as a branching-ratio scan")
@@ -638,6 +640,9 @@ if args.map_companion:
 extra_text = args.extra
 textfile = args.input[0]
 ofile = textfile[:textfile.find(".json")]
+if args.output_dir is not None:
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    ofile = str(args.output_dir / Path(ofile).name)
 lumi = args.lumi
 
 default_mass_pts = [[2300, 1300, 1000], [2500, 1200, 500]]
@@ -646,6 +651,7 @@ dobrlimits = True
 if len(args.input) > 1 and dobrlimits:
     #only do multiBR ctau limit for now
     br_dict, sig_label = ReadLimitsBRs(args.input)
+    sig_label = Path(sig_label).name
     required = {"exp0", "exp+1", "exp+2", "exp-1", "exp-2"}
     all_ctaus = [key[3] for sig_dict in br_dict.values() for key, entry in sig_dict.items() if required.issubset(entry.keys())]
     ctau_xmin = args.xmin if args.xmin is not None else (min(all_ctaus) if all_ctaus else None)
@@ -654,6 +660,7 @@ if len(args.input) > 1 and dobrlimits:
         MakeCtauLimitMultipleBRs( br_dict, sig_label, mp[0], mp[1], mp[2], extra_text, ofile, args.ymin, args.ymax, ctau_xmin, ctau_xmax)
 
 significance_dict, sig_label = ReadLimits(textfile)
+sig_label = Path(sig_label).name
 n1mass = []
 n2mass = []
 n1n2dm = []
