@@ -29,7 +29,8 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_TARGETS = [1, 5, 10, 20, 30, 40, 50, 100, 150, 300]
+DEFAULT_TARGETS = [0.1, 1, 5, 10, 20, 30, 40, 50, 100, 150, 300]
+NATIVE_SOURCE_REQUIRED_TARGETS = (0.1,)
 MODELS = {
     "BigGuy": {
         "signal": "gogoGZ",
@@ -213,7 +214,13 @@ def make_decision(model: str, mode: str, masses: tuple[int, int, int], tau: floa
     profile = RELIABILITY_PROFILES[profile_name]
     neff = point.get("n_eff") if point else None
     efficiency = point.get("eff_total") if point else None
+    source_ctaus = (point.get("source_ctau") or []) if point else []
+    native_source_available = any(math.isclose(float(source), tau, rel_tol=0, abs_tol=1e-9)
+                                  for source in source_ctaus if source is not None)
     reasons = []
+    if any(math.isclose(tau, required, rel_tol=0, abs_tol=1e-9)
+           for required in NATIVE_SOURCE_REQUIRED_TARGETS) and not native_source_available:
+        reasons.append("target %.6g cm requires a generated sample at that lifetime" % tau)
     if neff is None or not math.isfinite(float(neff)):
         reasons.append("aggregate SR N_eff is unavailable")
     elif float(neff) < profile["min_n_eff"]:
@@ -236,6 +243,7 @@ def make_decision(model: str, mode: str, masses: tuple[int, int, int], tau: floa
         "bfi_signal": "%s_%d_%d_%d_%s" % (mode, *masses, ctau_tag(tau)),
         "efficiency_file": point.get("file") if point else None,
         "generated_sample": point.get("generated") if point else None,
+        "native_source_available": native_source_available,
         "source_method": source_method,
         "source_ctau_cm": point.get("source_ctau") if point else None,
         "sr_yield": point.get("sr_yield") if point else None,
@@ -260,6 +268,7 @@ def write_reliability_files(output: Path, records: list[dict[str, Any]], profile
         "schema_version": 1,
         "profile": profile,
         "thresholds": dict(RELIABILITY_PROFILES[profile]),
+        "native_source_required_cm": list(NATIVE_SOURCE_REQUIRED_TARGETS),
         "scan_label": scan_label(timing) + ("_mixed" if source_method == "mixed" else ""),
         "scan_scope": {"selection": "FullRegions", "skim_set": "vAdjAmp", "years": "AllYears", "br": "Z50G50",
                        "source_method": source_method, **scope_timing(timing)},
@@ -273,6 +282,7 @@ def write_reliability_files(output: Path, records: list[dict[str, Any]], profile
     json_path.write_text(json.dumps(payload, indent=2) + "\n")
     csv_path = output / "reliability_decisions.csv"
     fields = ["model", "signal", "mass", "ctau_cm", "late_time_cut", "timing_tag", "source_method",
+              "native_source_available",
               "n_eff", "efficiency", "generated_sample",
               "source_ctau_cm", "auto_include", "include", "status", "reasons", "warnings"]
     with csv_path.open("w", newline="") as stream:
@@ -311,6 +321,7 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
         "python_tools": ["macro/bfi.py", "macro/bf.py"],
         "limit_backend": "Combine via macro/RunAndCollectLimits.py",
         "target_ctau_cm": args.targets,
+        "native_source_required_cm": list(NATIVE_SOURCE_REQUIRED_TARGETS),
         "br": "Z50G50",
         "reliability_profile": args.profile,
         "models": {},
@@ -325,7 +336,7 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
             for key in ("bfi", "efficiency", "logs"):
                 paths[key].mkdir(parents=True, exist_ok=True)
         bfi_cmd = [sys.executable, str(ROOT / "macro/bfi.py"), "--sample-tool", "src/SampleTool.cpp",
-                   "--auto-source", "--target-ctau", ",".join(ctau_tag(x) for x in args.targets),
+                   "--auto-source", "--target-ctau", ",".join(str(x) for x in args.targets),
                    "--threads", str(args.threads), "--batch", str(args.batch),
                    "-o", str(paths["bfi"]), str(config["analysis"])]
         if args.source_method == "mixed":

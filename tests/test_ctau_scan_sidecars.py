@@ -43,6 +43,79 @@ class CtauSidecarTests(unittest.TestCase):
         self.assertIn('--stored-wpts-2p5', log)
         self.assertNotIn('--sidecar-manifest', log)
 
+    def test_fractional_target_requires_native_source_and_reaches_bfi_as_a_number(self):
+        self.assertEqual(scan.DEFAULT_TARGETS[0], 0.1)
+        with patch.object(scan, 'run_logged') as runner:
+            status, log = self.invoke('prepare', '--targets', '0.1,1', '--dry-run',
+                                      '--output-dir', self.output)
+        self.assertEqual(status, 0, log)
+        command = runner.call_args_list[0].args[0]
+        self.assertEqual(command[command.index('--target-ctau') + 1], '0.1,1.0')
+        bfi = subprocess.run([sys.executable, str(scan.ROOT / 'macro/bfi.py'), '--auto-source',
+                              '--mix-sources', '--target-ctau', '0.1', '--dry-run',
+                              '--stored-wpts-2p5', '-o', str(self.base / 'bfi'),
+                              str(scan.MODELS['LittleGuy']['analysis'])],
+                             capture_output=True, text=True)
+        self.assertEqual(bfi.returncode, 0, bfi.stderr)
+
+        point = {'n_eff': 10, 'eff_total': 0.001, 'source_ctau': [0.1, 20, 300]}
+        selected = scan.make_decision('LittleGuy', 'gogoGZ', (1800, 1750, 1700),
+                                      0.1, point, 'default', 'mixed')
+        self.assertTrue(selected['auto_include'])
+        self.assertTrue(selected['native_source_available'])
+        point['source_ctau'] = [10, 50]
+        excluded = scan.make_decision('LittleGuy', 'gogoGZ', (2300, 2250, 2150),
+                                      0.1, point, 'default', 'mixed')
+        self.assertFalse(excluded['auto_include'])
+        self.assertFalse(excluded['native_source_available'])
+        self.assertIn('generated sample', excluded['reasons'][0])
+        other_tau = scan.make_decision('LittleGuy', 'gogoGZ', (2300, 2250, 2150),
+                                       1, point, 'default', 'mixed')
+        self.assertTrue(other_tau['auto_include'])
+
+    def test_fractional_scan_only_runs_native_mass_at_point_one(self):
+        def fake_fractional_tools(command, cwd, log, dry_run):
+            tool = Path(command[1]).name
+            if tool not in ('bfi.py', 'LifetimeEff.py'):
+                self.fake_tools(command, cwd, log, dry_run)
+                return
+            self.commands.append((command, Path(cwd)))
+            if tool == 'bfi.py':
+                dest = Path(command[command.index('-o') + 1])
+                dest.mkdir(parents=True, exist_ok=True)
+                for tau in ('0p1', '1'):
+                    name = f'{dest.parent.name}_ctau{tau}_Z50G50.json'
+                    (dest / name).write_text('{}')
+                    (dest / name.replace('.json', '.signorm.json')).write_text('{}')
+            else:
+                dest = Path(command[command.index('--outdir') + 1])
+                dest.mkdir(parents=True, exist_ok=True)
+                for mass, sources in [([1800, 1750, 1700], [0.1, 20, 300]),
+                                      ([2300, 2250, 2150], [10, 50])]:
+                    (dest / ('point_%d_eff.json' % mass[0])).write_text(json.dumps({
+                        'signal': 'gogoGZ', 'masses': mass,
+                        'points': [{'ctau': tau, 'n_eff': 10, 'eff_total': 0.001,
+                                    'source_method': 'mixed', 'source_ctau': sources}
+                                   for tau in (0.1, 1)],
+                    }))
+
+        with patch.object(scan, 'run_logged', side_effect=fake_fractional_tools):
+            status, log = self.invoke('prepare', '--output-dir', self.output,
+                                      '--targets', '0.1,1')
+            self.assertEqual(status, 0, log)
+            decisions = json.loads((self.output / 'reliability_decisions.json').read_text())
+            included = [r for r in decisions['records'] if r['include']]
+            self.assertEqual(len(included), 6)
+            self.assertEqual({tuple(r['mass']) for r in included if r['ctau_cm'] == 0.1},
+                             {(1800, 1750, 1700)})
+            status, log = self.invoke('limits', '--output-dir', self.output)
+            self.assertEqual(status, 0, log)
+        manifest = json.loads((self.output / 'scan_manifest.json').read_text())
+        self.assertEqual(len(manifest['limits_outputs']), 4)
+        cards = list(self.output.glob('*/datacards_*/*/*.txt'))
+        self.assertEqual(len(cards), 6)
+        self.assertTrue(any('ctau-0p1.json' in path for path in manifest['limits_outputs']))
+
     def fake_tools(self, command, cwd, log, dry_run):
         self.commands.append((command, Path(cwd)))
         if dry_run:
@@ -65,6 +138,8 @@ class CtauSidecarTests(unittest.TestCase):
                 'signal': 'gogoGZ', 'masses': [2300, 1300, 1000],
                 'points': [{'ctau': tau, 'n_eff': 10 if tau != 5 else 2,
                             'eff_total': 0.01, 'generated': tau in [1, 10],
+                            'source_method': 'mixed' if any('--mix-sources' in cmd
+                                                            for cmd, _ in self.commands) else 'single',
                             'source_ctau': [tau if tau != 5 else 10]}
                            for tau in [1, 5, 10]],
             }))
@@ -102,7 +177,7 @@ class CtauSidecarTests(unittest.TestCase):
             self.assertEqual(status, 0, log)
             self.assertNotIn('--sidecar-manifest', runner.call_args_list[0].args[0])
             self.assertEqual(Path(runner.call_args_list[0].args[0][runner.call_args_list[0].args[0].index('-o') + 1]).parents[1].name,
-                             'ctau_scan_vAdjAmp_AllYears_Z50G50')
+                             'ctau_scan_vAdjAmp_AllYears_Z50G50_mixed')
         with patch.object(scan, 'run_logged') as runner:
             status, log = self.invoke('prepare', '--dry-run', '--sidecar-manifest', self.manifest)
             self.assertEqual(status, 0, log)
@@ -141,9 +216,10 @@ class CtauSidecarTests(unittest.TestCase):
 
     def test_legacy_scan_keeps_original_card_names(self):
         with patch.object(scan, 'run_logged', side_effect=self.fake_tools):
-            status, log = self.invoke('prepare', '--output-dir', self.output, '--targets', '1,5,10')
+            status, log = self.invoke('prepare', '--source-method', 'single',
+                                      '--output-dir', self.output, '--targets', '1,5,10')
             self.assertEqual(status, 0, log)
-            status, log = self.invoke('limits', '--output-dir', self.output)
+            status, log = self.invoke('limits', '--source-method', 'single', '--output-dir', self.output)
             self.assertEqual(status, 0, log)
         bfi = [cmd for cmd, _ in self.commands if Path(cmd[1]).name == 'bfi.py']
         self.assertTrue(all('--sidecar-manifest' not in cmd for cmd in bfi))

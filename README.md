@@ -420,9 +420,13 @@ plotter.
 `runCtauLimitScan.py` prepares lifetime-reweighted BFI JSONs with the Python
 `macro/bfi.py`, measures the SR efficiency and effective statistics with
 `macro/LifetimeEff.py`, and writes a review file before making cards or running
-limits. The default target set is 1, 5, 10, 20, 30, 40, 50, 100, 150, and
-300 cm. The default `--source-method mixed` combines the available generated
-lifetime samples for each mass point and year. Use `--source-method single` to
+limits. The default target set is 0.1, 1, 5, 10, 20, 30, 40, 50, 100, 150, and
+300 cm. The 0.1 cm target is automatically included only for mass points with
+a generated 0.1 cm sample and only if it passes the usual reliability checks;
+the decision file records missing native sources. Other target lifetimes retain
+the existing pointwise reliability policy. The default `--source-method mixed`
+combines the available generated lifetime samples for each mass point and year.
+Use `--source-method single` to
 reproduce the previous nearest-source scan. Mixed runs use a `_mixed` output
 suffix and record every contributing source in each BFI `.signorm.json` file.
 Its initial decision policy excludes a point if aggregate SR
