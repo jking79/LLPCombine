@@ -2163,12 +2163,19 @@ def signal_norms(inputs, point, scache):
       nTotEvts             sum of nTotEvts over the same keys (raw count / nTotEvts cross-checks the efficiency
                            of a point that is not reweighted)
       lifetime_reweighted  False when the ctau is the sample's own (a generated point)
-      source_ctau          ctau [cm] of the sample it comes from (one value per year key)
-      terms                the year keys: file, xsec_pb, lumi_fb, nTotEvts
+      source_ctau          ctau [cm] of every contributing sample
+      terms                every contributing file: key, file, xsec_pb, lumi_fb, nTotEvts
+                           For a mixture, produced is counted once per year, while nTotEvts
+                           and terms include every generated sample in that year.
     """
     valid = valid_signal_keys(inputs, scache)
+    mix_members = {}
     if point.auto and point.mix:    # one entry per mass point and year, marked reweighted (all samples combined)
-        srcs = OrderedDict((items[0][1], 1.) for items in mix_groups(valid).values())
+        srcs = OrderedDict()
+        for items in mix_groups(valid).values():
+            representative = items[0][1]
+            srcs[representative] = 1.
+            mix_members[representative] = [key for _, key in items]
     else:
         srcs = auto_sources(valid, point.tau_new) if point.auto else None
     sigs = OrderedDict()
@@ -2178,37 +2185,52 @@ def signal_norms(inputs, point, scache):
         unit, sig_lumi = inputs.sig_units[subkey]
         year = signal_year_token(subkey)
         name = strip_signal_year_token(subkey, year)
-        own_ctau = split_signal_key(subkey)[1]
         if srcs is not None:
             name = retag_signal_ctau(name, point.tau_new)
             reweighted = srcs[subkey] >= 0
         else:
             name = reweighted_signal_name(name, point.tau_old, point.tau_new)
             reweighted = point.lifetime_reweight
-        meta = scache.meta(unit.files[0]) or {}
-        xsec, ntot = meta.get("xsec_pb"), meta.get("nTotEvts")
+        members = mix_members.get(subkey, [subkey])
+        member_terms = []
+        for member in members:
+            source_unit, source_lumi = inputs.sig_units[member]
+            source_meta = scache.meta(source_unit.files[0]) or {}
+            member_terms.append(OrderedDict([("key", member), ("file", source_unit.files[0]),
+                                             ("xsec_pb", source_meta.get("xsec_pb")),
+                                             ("lumi_fb", source_lumi),
+                                             ("nTotEvts", source_meta.get("nTotEvts"))]))
+        xsecs = [term["xsec_pb"] for term in member_terms]
+        if len(members) > 1 and all(x is not None for x in xsecs):
+            if any(not math.isclose(float(x), float(xsecs[0]), rel_tol=1e-5) for x in xsecs[1:]):
+                raise ValueError("mixed lifetime samples have inconsistent cross sections: %s" % members)
+        if len(members) > 1 and any(not math.isclose(float(term["lumi_fb"]), float(sig_lumi))
+                                     for term in member_terms):
+            raise ValueError("mixed lifetime samples have inconsistent luminosities: %s" % members)
+        xsec = xsecs[0]
         s = sigs.get(name)
         if s is None:
             s = sigs[name] = OrderedDict([("produced", 0.0), ("nTotEvts", 0.0), ("lifetime_reweighted", False),
                                           ("source_ctau", []), ("terms", [])])
-        s["terms"].append(OrderedDict([("key", subkey), ("file", unit.files[0]), ("xsec_pb", xsec),
-                                       ("lumi_fb", sig_lumi), ("nTotEvts", ntot)]))
-        s["source_ctau"].append(own_ctau)
+        s["terms"].extend(member_terms)
+        s["source_ctau"].extend(split_signal_key(member)[1] for member in members)
         s["lifetime_reweighted"] = s["lifetime_reweighted"] or bool(reweighted)
         if xsec is None or s["produced"] is None:
             s["produced"] = None
         else:
             s["produced"] += xsec * 1000. * sig_lumi
-        if ntot is None or s["nTotEvts"] is None:
+        if any(term["nTotEvts"] is None for term in member_terms) or s["nTotEvts"] is None:
             s["nTotEvts"] = None
         else:
-            s["nTotEvts"] += ntot
+            s["nTotEvts"] += sum(term["nTotEvts"] for term in member_terms)
     unknown = [n for n, s in sigs.items() if s["produced"] is None]
     if unknown:
         warn("no cross section known for %d signal process(es) (e.g. %s): their efficiency cannot be computed"
              % (len(unknown), unknown[0]))
     br_rw = not (math.isclose(point.z_old, point.z_new) and math.isclose(point.g_old, point.g_new))
-    return OrderedDict([("version", SIGNAL_NORM_VERSION), ("ctau", point.tau_new), ("zrate", point.z_new),
+    return OrderedDict([("version", SIGNAL_NORM_VERSION),
+                        ("source_method", "mixed" if point.auto and point.mix else "single"),
+                        ("ctau", point.tau_new), ("zrate", point.z_new),
                         ("grate", point.g_new), ("br_reweighted", br_rw), ("signals", sigs)])
 
 

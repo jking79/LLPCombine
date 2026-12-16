@@ -148,7 +148,8 @@ def load_norms(json_path):
     for name, entry in d.get("signals", {}).items():
         sig = parse_signal(name)
         if sig is not None:
-            entry = dict(entry, br_reweighted=bool(d.get("br_reweighted")))
+            entry = dict(entry, br_reweighted=bool(d.get("br_reweighted")),
+                         source_method=d.get("source_method", "single"))
             out[sig] = entry
     return out
 
@@ -237,6 +238,7 @@ def summarize(points):
         tot_n = sum(c["n"] for c in pt["chans"].values())
         row = OrderedDict([("ctau", ctau), ("file", pt["file"]),
                            ("generated", None if not norm else not norm.get("lifetime_reweighted")),
+                           ("source_method", norm.get("source_method", "single")),
                            ("source_ctau", norm.get("source_ctau")), ("produced", produced),
                            ("sr_yield", tot_w), ("channels", OrderedDict())])
         for key in chans:

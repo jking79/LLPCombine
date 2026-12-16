@@ -237,7 +237,7 @@ def base_record(entry: dict[str, Any], token: str, mass: tuple[Any, ...], ctau: 
         "m_n2": mass[1],
         "m_n1": mass[2],
         "ctau_cm": ctau,
-        **{k: entry[k] for k in ("late_time_cut", "timing_tag") if k in entry},
+        **{k: entry[k] for k in ("late_time_cut", "timing_tag", "source_method") if k in entry},
         "lumi_fb": entry.get("lumi_fb"),
         "limits": {},
     }

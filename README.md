@@ -421,7 +421,11 @@ plotter.
 `macro/bfi.py`, measures the SR efficiency and effective statistics with
 `macro/LifetimeEff.py`, and writes a review file before making cards or running
 limits. The default target set is 1, 5, 10, 20, 30, 40, 50, 100, 150, and
-300 cm. Its initial decision policy excludes a point if aggregate SR
+300 cm. The default `--source-method mixed` combines the available generated
+lifetime samples for each mass point and year. Use `--source-method single` to
+reproduce the previous nearest-source scan. Mixed runs use a `_mixed` output
+suffix and record every contributing source in each BFI `.signorm.json` file.
+Its initial decision policy excludes a point if aggregate SR
 `N_eff < 3` or aggregate SR efficiency `< 1e-6`; the named `default` profile
 keeps those thresholds configurable in one place in the script.
 
@@ -433,7 +437,7 @@ python3 runCtauLimitScan.py prepare --dry-run
 python3 runCtauLimitScan.py prepare --threads 8 --batch 8
 ```
 
-Review `ctau_scan_vAdjAmp_AllYears_Z50G50/reliability_decisions.csv` and
+Review `ctau_scan_vAdjAmp_AllYears_Z50G50_mixed/reliability_decisions.csv` and
 `reliability_decisions.json`. The JSON's `auto_include` records the threshold
 decision; edit `include` to set the final point-by-point choice. Then build
 cards and run Combine limits only for included points:
@@ -444,7 +448,7 @@ python3 runCtauLimitScan.py limits
 ```
 
 The scan stores BFI JSONs, efficiency summaries, datacards, logs, and collected
-limits below `ctau_scan_vAdjAmp_AllYears_Z50G50/`, separate from the standard
+limits below `ctau_scan_vAdjAmp_AllYears_Z50G50_mixed/`, separate from the standard
 production outputs. Combine and ROOT are needed for the `limits` stage. The
 reliability checks are aggregate SR checks; individual channel statistics and
 large upward lifetime-reweighting warnings are recorded for review but do not
@@ -462,15 +466,20 @@ python3 runCtauLimitScan.py prepare --sidecar-manifest late_time_sidecars_cut2p2
 ```
 
 The manifest's threshold determines the default directory name,
-`ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/`. The driver forwards the manifest
-to Python BFI for both current adjAmp FullRegions analysis configs. The default
-lifetime grid and automatic source selection also apply to this production.
+`ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/`. The driver forwards the
+manifest to Python BFI for both current adjAmp FullRegions analysis configs.
+The default lifetime grid and mixed source weighting also apply to this production.
 Review that directory's `reliability_decisions.csv` and edit the JSON `include`
 choices if needed. Then run:
 
 ```bash
 python3 runCtauLimitScan.py limits --sidecar-manifest late_time_sidecars_cut2p25/sidecar_manifest.json
 ```
+
+For the stored WPTS 2.5 comparison, use `--stored-wpts-2p5` with `prepare`.
+Its default scan directory is `ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5_mixed/`.
+After reviewing decisions, run `limits` with the same flag. Earlier scans remain
+available under their existing directories.
 
 An explicit `--output-dir` can be used on both stages. The limits stage also
 accepts just that directory and inherits the saved timing selection. It does
@@ -486,11 +495,11 @@ the scan directory**, with paths relative to it. Export and plot from
 `LLPCombine` either on LPC or after copying the scan directory locally:
 
 ```bash
-python3 macro/llpresults_local.py export ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/llpresults_local_ctau_scan.yaml -o ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/analysis_results.json
+python3 macro/llpresults_local.py export ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/llpresults_local_ctau_scan.yaml -o ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/analysis_results.json
 ```
 
 ```bash
-python3 macro/PlotCtauLimits.py ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/analysis_results.json --reliability-decisions ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/reliability_decisions.json --output-dir ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/plots
+python3 macro/PlotCtauLimits.py ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/analysis_results.json --reliability-decisions ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/reliability_decisions.json --output-dir ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25_mixed/plots
 ```
 
 This produces one curve per search and mass point with at least one included

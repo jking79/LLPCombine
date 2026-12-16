@@ -305,6 +305,8 @@ def apply_reliability_decisions(rows: list[dict[str, Any]], path: Path,
             or payload.get("schema_version") != 1):
         raise ValueError(f"Unsupported cτ reliability decision JSON: {path}")
     scope_fields = ("selection", "skim_set", "years", "br")
+    if payload.get("scan_scope", {}).get("source_method"):
+        scope_fields += ("source_method",)
     records_in_file = payload.get("records", [])
     if any(not payload.get("scan_scope", {}).get(field)
            and any(not record.get(field) for record in records_in_file) for field in scope_fields):
@@ -368,6 +370,7 @@ def apply_reliability_decisions(rows: list[dict[str, Any]], path: Path,
             "run": payload.get("scan_label", "CtauScan"),
             "model": decision.get("model"), "selection": decision.get("selection"),
             "skim_set": decision.get("skim_set"), "years": decision.get("years"),
+            "source_method": decision.get("source_method"),
             "br": decision.get("br"), "signal": decision.get("signal"),
             **{k: decision[k] for k in ("late_time_cut", "timing_tag") if k in decision},
             "mass": list(mass), "m_parent": mass[0], "m_n2": mass[1], "m_n1": mass[2],

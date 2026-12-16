@@ -195,7 +195,7 @@ def source_warnings(point: dict[str, Any], target: float, min_n_eff: float) -> l
     sources = point.get("source_ctau") or []
     ratios = [target / float(src) for src in sources if src is not None and float(src) > 0]
     max_up = max((ratio for ratio in ratios if ratio > 1), default=1.0)
-    if max_up > 1.5:
+    if point.get("source_method", "single") == "single" and max_up > 1.5:
         warnings.append("source lifetime reweighted up by %.3g; review MC-stat precision" % max_up)
     raw_check = point.get("raw_check")
     if raw_check and not raw_check.get("ok", True):
@@ -208,7 +208,8 @@ def source_warnings(point: dict[str, Any], target: float, min_n_eff: float) -> l
 
 
 def make_decision(model: str, mode: str, masses: tuple[int, int, int], tau: float,
-                  point: dict[str, Any] | None, profile_name: str) -> dict[str, Any]:
+                  point: dict[str, Any] | None, profile_name: str,
+                  source_method: str = "single") -> dict[str, Any]:
     profile = RELIABILITY_PROFILES[profile_name]
     neff = point.get("n_eff") if point else None
     efficiency = point.get("eff_total") if point else None
@@ -235,6 +236,7 @@ def make_decision(model: str, mode: str, masses: tuple[int, int, int], tau: floa
         "bfi_signal": "%s_%d_%d_%d_%s" % (mode, *masses, ctau_tag(tau)),
         "efficiency_file": point.get("file") if point else None,
         "generated_sample": point.get("generated") if point else None,
+        "source_method": source_method,
         "source_ctau_cm": point.get("source_ctau") if point else None,
         "sr_yield": point.get("sr_yield") if point else None,
         "n_eff": neff,
@@ -251,14 +253,16 @@ def make_decision(model: str, mode: str, masses: tuple[int, int, int], tau: floa
 
 
 def write_reliability_files(output: Path, records: list[dict[str, Any]], profile: str,
-                            targets: list[float], timing: dict | None = None) -> tuple[Path, Path]:
+                            targets: list[float], timing: dict | None = None,
+                            source_method: str = "single") -> tuple[Path, Path]:
     payload = {
         "schema": "llpcombine-ctau-reliability-decisions",
         "schema_version": 1,
         "profile": profile,
         "thresholds": dict(RELIABILITY_PROFILES[profile]),
-        "scan_label": scan_label(timing),
-        "scan_scope": {"selection": "FullRegions", "skim_set": "vAdjAmp", "years": "AllYears", "br": "Z50G50", **scope_timing(timing)},
+        "scan_label": scan_label(timing) + ("_mixed" if source_method == "mixed" else ""),
+        "scan_scope": {"selection": "FullRegions", "skim_set": "vAdjAmp", "years": "AllYears", "br": "Z50G50",
+                       "source_method": source_method, **scope_timing(timing)},
         "target_ctau_cm": targets,
         "instructions": "Review each record and edit include if needed. The limits stage uses include, not auto_include.",
         "records": records,
@@ -268,7 +272,8 @@ def write_reliability_files(output: Path, records: list[dict[str, Any]], profile
     json_path = output / "reliability_decisions.json"
     json_path.write_text(json.dumps(payload, indent=2) + "\n")
     csv_path = output / "reliability_decisions.csv"
-    fields = ["model", "signal", "mass", "ctau_cm", "late_time_cut", "timing_tag", "n_eff", "efficiency", "generated_sample",
+    fields = ["model", "signal", "mass", "ctau_cm", "late_time_cut", "timing_tag", "source_method",
+              "n_eff", "efficiency", "generated_sample",
               "source_ctau_cm", "auto_include", "include", "status", "reasons", "warnings"]
     with csv_path.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -288,8 +293,10 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
         previous = json.loads(manifest_path.read_text())
         if not same_timing(previous.get("timing"), timing):
             raise ValueError("Output directory belongs to a different timing selection; choose another --output-dir")
-    elif timing and any(p.is_file() for model in MODELS for p in (output / model / "bfi").glob("*.json")):
-        raise ValueError("Existing BFI outputs lack timing provenance; choose a fresh --output-dir")
+        if previous.get("source_method", "single") != args.source_method:
+            raise ValueError("Output directory belongs to a different source method; choose another --output-dir")
+    elif any(p.is_file() for model in MODELS for p in (output / model / "bfi").glob("*.json")):
+        raise ValueError("Existing BFI outputs lack scan provenance; choose a fresh --output-dir")
     if manifest_path.exists() and not args.force and not args.dry_run:
         raise FileExistsError("%s already exists; use --force to refresh the scan manifest" % manifest_path)
     if not args.dry_run:
@@ -300,6 +307,7 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
         "status": "preparing" if not args.dry_run else "dry_run",
         "created_by": Path(__file__).name,
         "timing": timing,
+        "source_method": args.source_method,
         "python_tools": ["macro/bfi.py", "macro/bf.py"],
         "limit_backend": "Combine via macro/RunAndCollectLimits.py",
         "target_ctau_cm": args.targets,
@@ -320,6 +328,8 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
                    "--auto-source", "--target-ctau", ",".join(ctau_tag(x) for x in args.targets),
                    "--threads", str(args.threads), "--batch", str(args.batch),
                    "-o", str(paths["bfi"]), str(config["analysis"])]
+        if args.source_method == "mixed":
+            bfi_cmd.append("--mix-sources")
         if not args.force:
             bfi_cmd.append("--continue")
         if timing and timing.get("sidecar_manifest"):
@@ -356,9 +366,13 @@ def prepare(args: argparse.Namespace, output: Path) -> None:
         for key in sorted(expected):
             mode, m_parent, m_n2, m_n1, tag = key
             point = points.get(key)
+            if point and point.get("source_method", "single") != args.source_method:
+                raise ValueError("BFI efficiency metadata has the wrong source method for %s" % (key,))
             tau = float(tag.replace("p", "."))
-            all_records.append(make_decision(model, mode, (m_parent, m_n2, m_n1), tau, point, args.profile))
-    decisions, csv_path = write_reliability_files(output, all_records, args.profile, args.targets, timing)
+            all_records.append(make_decision(model, mode, (m_parent, m_n2, m_n1), tau,
+                                             point, args.profile, args.source_method))
+    decisions, csv_path = write_reliability_files(output, all_records, args.profile, args.targets,
+                                                  timing, args.source_method)
     manifest["status"] = "prepared"
     manifest["reliability_decisions"] = str(decisions.relative_to(output))
     manifest["reliability_summary"] = {
@@ -382,6 +396,10 @@ def limits(args: argparse.Namespace, output: Path) -> None:
     records = payload.get("records", [])
     manifest_path = output / "scan_manifest.json"
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"models": {}}
+    if manifest.get("source_method", "single") != args.source_method:
+        raise ValueError("Requested source method does not match the prepared scan")
+    if payload.get("scan_scope", {}).get("source_method", "single") != args.source_method:
+        raise ValueError("Reliability decisions do not match the prepared source method")
     timing = manifest.get("timing")
     if args.timing is not None and not same_timing(args.timing, timing):
         raise ValueError("Requested sidecars do not match this prepared scan")
@@ -453,11 +471,13 @@ def limits(args: argparse.Namespace, output: Path) -> None:
         if not lumi_match:
             raise ValueError("Could not read luminosity from %s" % config["analysis"])
         result_entries.append({
-            "label": "%s_Ctau%s_vAdjAmp_AllYears_Z50G50%s" %
-                     (model, tag, "_" + timing["timing_tag"] if timing else ""),
+            "label": "%s_Ctau%s_vAdjAmp_AllYears_Z50G50%s%s" %
+                     (model, tag, "_" + timing["timing_tag"] if timing else "",
+                      "_mixed" if args.source_method == "mixed" else ""),
             "model": model, "selection": "FullRegions", "skim_set": "vAdjAmp", "years": "AllYears",
             "br": "Z50G50", "signal": config["signal"], "lumi_fb": float(lumi_match.group(1)),
-            "limits": str(limit_path.relative_to(output)), **scope_timing(timing),
+            "limits": str(limit_path.relative_to(output)), "source_method": args.source_method,
+            **scope_timing(timing),
         })
     if args.dry_run:
         print("Dry run only; no datacards or limits were created.")
@@ -486,6 +506,8 @@ def build_parser() -> argparse.ArgumentParser:
                         metavar="CTAU,...", help="target proper decay lengths in cm")
     parser.add_argument("--profile", choices=sorted(RELIABILITY_PROFILES), default="default",
                         help="reliability threshold profile (default: %(default)s)")
+    parser.add_argument("--source-method", choices=("mixed", "single"), default="mixed",
+                        help="combine generated lifetimes (default) or use one source per target")
     parser.add_argument("--threads", type=int, default=8, help="ROOT threads for bfi.py")
     parser.add_argument("--batch", type=int, default=8, help="input batch size for bfi.py")
     parser.add_argument("--dry-run", action="store_true", help="print commands without running tools")
@@ -502,6 +524,8 @@ def main(argv: list[str] | None = None) -> int:
         default_output = "ctau_scan_vAdjAmp_AllYears_Z50G50"
         if args.timing:
             default_output += "_" + args.timing["timing_tag"]
+        if args.source_method == "mixed":
+            default_output += "_mixed"
         output = Path(args.output_dir or default_output).expanduser().resolve()
         print("Scan output: %s" % output)
         if args.stage == "prepare":
