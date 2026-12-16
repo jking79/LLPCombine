@@ -385,13 +385,13 @@ in their BFI JSON; data-driven control counts and fit predictions are still
 reported separately.
 
 `macro/PlotCtauLimits.py` is separate from `PlotLimits.py` and consumes the
-normalized export to make one expected/observed Brazil curve per signal mass
+normalized export to make one expected-only Brazil curve per signal mass
 point. It can also make median expected overlays across BR points or runs:
 
 ```bash
 python3 macro/PlotCtauLimits.py results_private/analysis_results.json --output-dir plots/ctau_limits
 python3 macro/PlotCtauLimits.py results_private/analysis_results.json --br Z50G50 --unit fb --overlay-by-run
-python3 macro/PlotCtauLimits.py results_private/analysis_results.json --overlay-by-br --expected-only
+python3 macro/PlotCtauLimits.py results_private/analysis_results.json --overlay-by-br
 ```
 
 For the lifetime scan, pass its reliability decisions file. The plotter joins
@@ -496,8 +496,8 @@ python3 macro/PlotCtauLimits.py ctau_scan_vAdjAmp_AllYears_Z50G50_latecut2p25/an
 This produces one curve per search and mass point with at least one included
 result. WPTS 2.25 is retained in the result metadata and plot context. Timing
 metadata must match the reliability file, and excluded lifetimes leave gaps.
-Add `--expected-only` to omit the observed curve, or `--unit fb` to plot cross
-section limits. The shared y-axis range remains 0.01 to 1000, with the existing
+Observed curves are omitted; use `--unit fb` to plot cross-section limits. The
+shared y-axis range remains 0.01 to 1000, with the existing
 SMS and GMSB reference lines. Copy the whole scan directory back for review,
 including BFI and efficiency summaries, decisions, cards, limit ROOT files and
 JSONs, the generated results YAML, logs and any plots. No Validation fits or

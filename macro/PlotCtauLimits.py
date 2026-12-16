@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plot expected/observed 95% CL limits versus proper decay length.
+"""Plot expected 95% CL limits versus proper decay length.
 
 Input is the normalized JSON produced by macro/llpresults_local.py export.
 This is deliberately separate from PlotLimits.py, which makes the mass maps.
@@ -178,10 +178,6 @@ def plot_brazil(rows: list[dict[str, Any]], output: Path, args: argparse.Namespa
     )
     med = [v.get("exp0", np.nan) for v in values]
     ax.plot(ctaus, med, color="black", marker="o", linewidth=1.8, label="Expected median")
-    if not args.expected_only:
-        obs = [v.get("obs", np.nan) for v in values]
-        if any(np.isfinite(x) for x in obs):
-            ax.plot(ctaus, obs, color="#d62728", marker="o", linestyle="--", linewidth=1.5, label="Observed")
     finish_axis(ax, args.unit)
     add_theory_lines(ax, rows[0], args.unit)
     first = rows[0]
@@ -394,7 +390,7 @@ def main() -> int:
     parser.add_argument("--format", choices=("pdf", "png"), default="pdf")
     parser.add_argument("--unit", choices=("r", "fb"), default="r",
                         help="plot signal strength r (default) or cross section in fb; theory lines follow the unit")
-    parser.add_argument("--expected-only", action="store_true", help="omit observed limit curve")
+    parser.add_argument("--expected-only", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--run", action="append", help="run label filter; repeatable")
     parser.add_argument("--model", action="append", help="model filter (BigGuy/LittleGuy); repeatable")
     parser.add_argument("--br", action="append", help="branching-ratio label filter; repeatable")
