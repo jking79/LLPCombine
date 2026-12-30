@@ -1,7 +1,7 @@
 analysis:
   name: "BigGuy_NonCompressed_Validation_Run3Only"
   luminosity: 307.0430825
-  output_json: "BigGuy_NonCompressed_Validation_Run3Only_v54_AllYears.json"
+  output_json: "BigGuy_NonCompressed_Validation_Run3Only_v54.json"
 
 samples:
   signals: ["gogoGZ"]

@@ -29,8 +29,8 @@ def load(path):
 
 class ValidationBlindingTests(unittest.TestCase):
     def test_all_current_validation_targets_and_fullregions(self):
-        masks=json.loads((ROOT/'config_adjAmp/closure_masks.json').read_text())['models']
         for folder in ('config_v54','config_adjAmp'):
+            masks=json.loads((ROOT/folder/'closure_masks.json').read_text())['models']
             for model, stem in [('BigGuy','BigGuy_NonCompressed'),('LittleGuy','LittleGuy_Compressed')]:
                 cfg=load(ROOT/folder/(stem+'_Validation_AnalysisConfig.yaml'))
                 self.assertEqual(cfg.validation_data_bins,set(masks[model]['masks']['all_validation']))

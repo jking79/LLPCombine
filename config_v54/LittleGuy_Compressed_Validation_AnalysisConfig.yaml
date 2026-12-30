@@ -139,7 +139,7 @@ kinMixPrompt: &kinMixPrompt
 ##############################################################################
 
 # 3-bin [0.4, 0.6, 0.75] — Ch 1 and Ch 5
-# 2-bin [0.6, 0.75) and >= 0.75 — Ch 2 and Ch 4 (b10 and b20)
+# DelPho: [0.4, 0.75) and >= 0.75 (b00p and b10p)
 b00: &b00
   - "((rjrIsr_RIsr >= 0.4) && (rjrIsr_RIsr < 0.6))"
 b10: &b10
@@ -148,6 +148,10 @@ b20: &b20
   - "(rjrIsr_RIsr >= 0.75)"
 
 # 4-bin [0.4, 0.6, 0.75, 0.9] — Ch 3 (b00 and b10 shared above)
+b00p: &b00p
+  - "((rjrIsr_RIsr >= 0.4) && (rjrIsr_RIsr < 0.75))"
+b10p: &b10p
+  - "((rjrIsr_RIsr >= 0.75))"
 b20p: &b20p
   - "((rjrIsr_RIsr >= 0.75) && (rjrIsr_RIsr < 0.9))"
 b30p: &b30p
@@ -348,7 +352,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoBHEarly
 
@@ -357,7 +361,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoBHLate
 
@@ -366,7 +370,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoNotBHEarly
 
@@ -375,7 +379,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoNotBHLate
 
@@ -384,7 +388,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoMedIsoEarly
 
@@ -393,7 +397,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoMedIsoLate
 
@@ -402,7 +406,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoTightIsoEarly
 
@@ -411,7 +415,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoBHEarly
 
@@ -420,7 +424,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoBHLate
 
@@ -429,7 +433,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoNotBHEarly
 
@@ -438,7 +442,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoNotBHLate
 
@@ -447,7 +451,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoMedIsoEarly
 
@@ -456,7 +460,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoMedIsoLate
 
@@ -465,74 +469,11 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoTightIsoEarly
 
-  DelPho_BHEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoBHEarly
-
-  DelPho_BHLateCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoBHLate
-
-  DelPho_NotBHEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoNotBHEarly
-
-  DelPho_NotBHLateSR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoNotBHLate
-
-  DelPho_MedIsoEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoMedIsoEarly
-
-  DelPho_MedIsoLateCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoMedIsoLate
-
-  DelPho_TightIsoEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoTightIsoEarly
-
-  # \u2500\u2500 Ch 4: Delayed Photon + 0 SV \u2014
+  # Two prompt photons + 0 SV
   Eq2Pho_MedIsoCR00:
     cuts:
       - *baseline_cuts
