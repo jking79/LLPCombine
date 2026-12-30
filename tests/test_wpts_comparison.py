@@ -67,7 +67,7 @@ class ComparisonTests(unittest.TestCase):
     def test_real_fit_backgrounds_match_builder_at_nominal_parameters(self):
         for model in scan.MODELS.values():
             for selection in ("FullRegions", "Validation"):
-                fit = scan.bf.FitConfig(str(scan.ROOT / f"config_master/adjamp/{model}_{selection}_FitConfig.yaml"))
+                fit = scan.bf.FitConfig(str(scan.ROOT / f"config_adjAmp/{model}_{selection}_FitConfig.yaml"))
                 data = {n: {"data": [25, 25, 0], SIGNAL: [2, 2, .5]} for n in fit.bins}
                 for n in data:
                     if "SR" in n:

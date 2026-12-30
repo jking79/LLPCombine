@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run background-only FitDiagnostics with configured validation channels masked.
 
-The mask manifest is config_master/adjamp/closure_masks.json. Each run builds
+The mask manifest is config_adjAmp/closure_masks.json. Each run builds
 or reuses a workspace containing Combine channel-mask parameters, masks the
 requested channels, and writes a distinct fitDiagnostics_masked_<mask>.root
 and log next to each input card. Existing unmasked FitDiagnostics outputs are
@@ -34,7 +34,7 @@ from macro.masked_fit_tools import (
 from macro.abcd_profile import DEFAULT_CL, produce_profiles
 
 
-MANIFEST_DEFAULT = Path("config_master/adjamp/closure_masks.json")
+MANIFEST_DEFAULT = Path("config_adjAmp/closure_masks.json")
 WORKSPACE_NAME = "workspace_with_channel_masks.root"
 DEFAULT_BAND_POINT = "gogoGZ_2300_1300_1000_10"
 

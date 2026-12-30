@@ -32,11 +32,11 @@
 #
 # Examples:
 #   bash macro/run_ctau_scan_bf.sh --source-ctau 50 \
-#       config_master/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
+#       config_v54/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
 #       5 10 20 30 75 100
 #
 #   bash macro/run_ctau_scan_bf.sh --continue --workers 8 --source-ctau 50 \
-#       config_master/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
+#       config_v54/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
 #       10 30 100
 #
 # Run from the LLPCombine root directory (where BF.x lives).

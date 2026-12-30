@@ -15,7 +15,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('point_dir', type=Path)
     parser.add_argument('--manifest', type=Path,
-                        default=Path('config_master/adjamp/closure_masks.json'))
+                        default=Path('config_adjAmp/closure_masks.json'))
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
     point = args.point_dir.resolve()

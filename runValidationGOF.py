@@ -31,7 +31,7 @@ from typing import Any
 from runSignificanceAndGOF import make_gof_plot, read_limit_tree
 
 
-MANIFEST_DEFAULT = Path("config_master/adjamp/closure_masks.json")
+MANIFEST_DEFAULT = Path("config_adjAmp/closure_masks.json")
 BACKGROUND_ONLY_SUFFIX = "ValidationBackgroundOnly"
 
 

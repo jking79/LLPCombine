@@ -2,8 +2,8 @@
   "description": "Channel masks for data-driven validation closure fits using the AdjAmp validation datacards.",
   "models": {
     "BigGuy": {
-      "analysis_config": "config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
-      "fit_config": "config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+      "analysis_config": "config_adjAmp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+      "fit_config": "config_adjAmp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
       "anchors_kept": [
         "Ch2CRGeLep100",
         "Ch4CRGeHad100",
@@ -72,8 +72,8 @@
       }
     },
     "LittleGuy": {
-      "analysis_config": "config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
-      "fit_config": "config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml",
+      "analysis_config": "config_adjAmp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+      "fit_config": "config_adjAmp/LittleGuy_Compressed_Validation_FitConfig.yaml",
       "anchors_kept": [
         "SVonly_CR00",
         "Eq2Pho_TightIsoCR00",

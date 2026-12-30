@@ -34,13 +34,13 @@ NATIVE_SOURCE_REQUIRED_TARGETS = (0.1,)
 MODELS = {
     "BigGuy": {
         "signal": "gogoGZ",
-        "analysis": ROOT / "config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
-        "fit": ROOT / "config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
+        "analysis": ROOT / "config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
+        "fit": ROOT / "config_adjAmp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
     },
     "LittleGuy": {
         "signal": "gogoGZ",
-        "analysis": ROOT / "config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
-        "fit": ROOT / "config_master/adjamp/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
+        "analysis": ROOT / "config_adjAmp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
+        "fit": ROOT / "config_adjAmp/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
     },
 }
 

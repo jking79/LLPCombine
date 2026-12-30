@@ -84,9 +84,9 @@ def validate_skim_input(path):
     f.Close()
 
 def main(args):
-    yaml_path = '../config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig_SplitSVDelayedPhoton_4BinDelayedPhoton.yaml'
+    yaml_path = '../config_test/BigGuy_NonCompressed_FullRegions_AnalysisConfig_SplitSVDelayedPhoton_4BinDelayedPhoton_Cutflow.yaml'
     if args.compressed:
-        yaml_path = '../config_master/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml'
+        yaml_path = '../config_v54/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml'
     yaml_regions = {}
     
     #assuming baseline and cleaning are the same across yamls

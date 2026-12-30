@@ -17,7 +17,7 @@ import numpy as np
 from makeLateTimeInputList import config_samples, load_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml"
+CONFIG = ROOT / "config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml"
 TRIGGERS = ["Trigger_PFMET120_PFMHT120_IDTight", "Trigger_PFMET120_PFMHT120_IDTight_PFHT60",
             "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight", "Trigger_PFMETNoMu120_PFMHTNoMu120_IDTight_PFHT60"]
 SV_FLAGS = ["passNHadGe1SelectionLowDxySigValCR", "passNHadGe1SelectionMidDxySigValSR",

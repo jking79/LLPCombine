@@ -58,25 +58,25 @@ V54_ANALYSES = {
     "full": (
         Analysis(
             "BigGuy",
-            "config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
-            "config_master/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
+            "config_v54/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
+            "config_v54/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
         ),
         Analysis(
             "LittleGuy",
-            "config_master/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
-            "config_master/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
+            "config_v54/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
+            "config_v54/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
         ),
     ),
     "validation": (
         Analysis(
             "BigGuy",
-            "config_master/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
-            "config_master/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+            "config_v54/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+            "config_v54/BigGuy_NonCompressed_Validation_FitConfig.yaml",
         ),
         Analysis(
             "LittleGuy",
-            "config_master/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
-            "config_master/LittleGuy_Compressed_Validation_FitConfig.yaml",
+            "config_v54/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+            "config_v54/LittleGuy_Compressed_Validation_FitConfig.yaml",
         ),
     ),
 }
@@ -85,25 +85,25 @@ ADJAMP_ANALYSES = {
     "full": (
         Analysis(
             "BigGuy",
-            "config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
-            "config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
+            "config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml",
+            "config_adjAmp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml",
         ),
         Analysis(
             "LittleGuy",
-            "config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
-            "config_master/adjamp/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
+            "config_adjAmp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml",
+            "config_adjAmp/LittleGuy_Compressed_FullRegions_FitConfig.yaml",
         ),
     ),
     "validation": (
         Analysis(
             "BigGuy",
-            "config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
-            "config_master/adjamp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
+            "config_adjAmp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml",
+            "config_adjAmp/BigGuy_NonCompressed_Validation_FitConfig.yaml",
         ),
         Analysis(
             "LittleGuy",
-            "config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
-            "config_master/adjamp/LittleGuy_Compressed_Validation_FitConfig.yaml",
+            "config_adjAmp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml",
+            "config_adjAmp/LittleGuy_Compressed_Validation_FitConfig.yaml",
         ),
     ),
 }

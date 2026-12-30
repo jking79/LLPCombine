@@ -469,7 +469,7 @@ def main(argv=None):
                         help="directory containing late_time_sidecars_cut2p75/, cut2p25/, cut2p0/, cut1p75/")
     parser.add_argument("--sidecar-manifest", action="append", default=[], metavar="CUT=PATH",
                         help="override a cut's manifest location; default 2.5 uses original flags")
-    parser.add_argument("--config-dir", type=Path, default=ROOT / "config_master/adjamp")
+    parser.add_argument("--config-dir", type=Path, default=ROOT / "config_adjAmp")
     parser.add_argument("--sample-tool", type=Path, default=ROOT / "src/SampleTool.cpp")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "results_private/wpts_comparison")
     parser.add_argument("--threads", type=int, default=8)

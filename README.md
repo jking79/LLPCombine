@@ -65,8 +65,8 @@ On LPC, inspect the planned commands first:
 
 ```bash
 python3 macro/llpcombine.py run \
-  -c config_master/adjamp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
-  --analysis config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
+  -c config_adjAmp/BigGuy_NonCompressed_FullRegions_FitConfig.yaml \
+  --analysis config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
   --plan
 ```
 
@@ -84,8 +84,12 @@ that provides ROOT's XRootD support (and `xrdfs` for the wildcard-based readers
 in LLPStandardPlots).
 
 Older `LifetimeEff.py`, `RunAndCollectLimits.py`, and `limit_tools.py` versions are retained as
-`*_legacy.py`. The coworker's `SampleTool.cpp` and validation-config changes were not imported;
-they change sample paths and selections and need a separate review for the AdjAmp/v54 workflow.
+`*_legacy.py`. The coworker's `SampleTool.cpp` is not part of this config update. The three
+config sets are kept separate: `config_master/` is the Jphsx upstream snapshot,
+`config_v54/` preserves our v54 configs, and `config_adjAmp/` holds our AdjAmp
+configs and closure masks. The existing v54 and AdjAmp workflow modes point to
+their preserved config directories; upstream master YAMLs require a separate
+review before production use.
 
 The fit-card binary is `BF.x`.
 
@@ -105,7 +109,7 @@ python3 runLLPWorkflow.py -ValidateComboAdjAmp --dry-run
 `src/SampleTool_v54.cpp`, so validation data follow the same corrected policy as
 AdjAmp. The AdjAmp flags use the parity-checked Python
 `macro/bfi.py` and `macro/bf.py` with `src/SampleTool.cpp` and
-`config_master/adjamp/` configs. They retain separate `vAdjAmp_AllYears` JSON,
+`config_adjAmp/` configs. They retain separate `vAdjAmp_AllYears` JSON,
 datacard, and limit names. Both paths then use the same FitDiagnostics and
 limit tools. Python BFI defaults to 8 ROOT threads and batches of 8 inputs;
 override them with `--threads` and `--batch`. Fast1 samples remain under
@@ -178,7 +182,7 @@ Python validation workflow. See the sibling LLPStandardPlots
 `docs/latecut2p25.md` for the 2.25 rerun commands.
 
 
-`config_master/adjamp/closure_masks.json` records the validation target
+`config_adjAmp/closure_masks.json` records the validation target
 channels to mask for BigGuy and LittleGuy. Its `shape_transfer` and
 `delayed_photon_abcd` masks can be run separately; `all_validation` masks both
 sets together for the primary independent closure prediction. The manifest

@@ -14,8 +14,8 @@ is not required. Generate the input lists directly from the selected
 AnalysisConfig sample keys and `src/SampleTool.cpp`:
 
 ```bash
-python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files_validation.txt --filename MET_Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
-python3 macro/makeLateTimeInputList.py --config config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_master/adjamp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files.txt
+python3 macro/makeLateTimeInputList.py --config config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_adjAmp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_adjAmp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_adjAmp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files_validation.txt --filename MET_Run2016B-ver2_HIPM_UL2016_MiniAODv2-v2__SVHPM100_MiniAODv2_v34__fullskim_adjampres.root
+python3 macro/makeLateTimeInputList.py --config config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml --config config_adjAmp/BigGuy_NonCompressed_Validation_AnalysisConfig.yaml --config config_adjAmp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml --config config_adjAmp/LittleGuy_Compressed_Validation_AnalysisConfig.yaml --sample-tool src/SampleTool.cpp --output skim_files.txt
 ```
 
 The limited validation list uses Run2016B-ver2 (344,834 entries in the LPC check) as a one-file
@@ -65,7 +65,7 @@ branches in the existing AnalysisConfig to their `latecut_<cut>_` sidecar
 branches. Use a separate output directory so the existing BFI JSON is kept:
 
 ```bash
-python3 macro/bfi.py --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json --threads 8 --batch 8 -o json_latecut2p0 config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+python3 macro/bfi.py --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json --threads 8 --batch 8 -o json_latecut2p0 config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
 ```
 
 The manifest must cover every configured data, background, and signal skim

@@ -29,8 +29,8 @@ def load(path):
 
 class ValidationBlindingTests(unittest.TestCase):
     def test_all_current_validation_targets_and_fullregions(self):
-        masks=json.loads((ROOT/'config_master/adjamp/closure_masks.json').read_text())['models']
-        for folder in ('config_master','config_master/adjamp'):
+        masks=json.loads((ROOT/'config_adjAmp/closure_masks.json').read_text())['models']
+        for folder in ('config_v54','config_adjAmp'):
             for model, stem in [('BigGuy','BigGuy_NonCompressed'),('LittleGuy','LittleGuy_Compressed')]:
                 cfg=load(ROOT/folder/(stem+'_Validation_AnalysisConfig.yaml'))
                 self.assertEqual(cfg.validation_data_bins,set(masks[model]['masks']['all_validation']))
@@ -67,7 +67,7 @@ class ValidationBlindingTests(unittest.TestCase):
     def test_current_mixed_validation_targets_veto_the_full_high_side(self):
         for stem,alias,channel in [('BigGuy_NonCompressed','SVDelayed_SR','Ch14'),
                                     ('LittleGuy_Compressed','mixDelSV_SR','MixDel')]:
-            folder=ROOT/'config_master/adjamp'
+            folder=ROOT/'config_adjAmp'
             full=yaml.safe_load((folder/(stem+'_FullRegions_AnalysisConfig.yaml')).read_text())
             # The last predicate of the full high side is the Any(high SV) test.
             predicate=bfi._strip_cut_parens(full[alias][-1])
@@ -129,7 +129,7 @@ class ValidationBlindingTests(unittest.TestCase):
 
     def test_validation_observations_flow_through_bf(self):
         for stem in ('BigGuy_NonCompressed','LittleGuy_Compressed'):
-            fit=bf.FitConfig(str(ROOT/'config_master/adjamp'/(stem+'_Validation_FitConfig.yaml')))
+            fit=bf.FitConfig(str(ROOT/'config_adjAmp'/(stem+'_Validation_FitConfig.yaml')))
             self.assertFalse(fit.asimov)
             signal='gogoGZ_2300_1300_1000_10'
             yields={name:{'data':[9,9,0],signal:[1,1,1]} for name in fit.bins}

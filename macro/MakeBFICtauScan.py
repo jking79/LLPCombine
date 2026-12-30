@@ -198,7 +198,7 @@ tot_bfi = {}
 print("ref_bfi",ref_bfi)
 #make sure refbfi exists
 if not Path(ref_bfi).is_file():
-    ref_bfi_yaml = "config_master/"+filepath.stem[:filepath.stem.find("AnalysisConfig")+14]+".yaml" 
+    ref_bfi_yaml = filepath.parent / (filepath.stem[:filepath.stem.find("AnalysisConfig")+14]+".yaml")
     print(f"Making reference BFI {ref_bfi} from {ref_bfi_yaml}")
     cmd = f"./BFI.x -c {ref_bfi_yaml}"
     if dryrun:

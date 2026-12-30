@@ -10,7 +10,7 @@ materialization failure in that helper. Input/batch completion messages remain.
 For direct BFI runs on another platform, `--no-progress` disables it explicitly.
 
 The defaults compare 2.75, 2.5, 2.25, 2.0, and 1.75 for BigGuy and LittleGuy.
-Both FullRegions and Validation configs in `config_master/adjamp/` are read.
+Both FullRegions and Validation configs in `config_adjAmp/` are read.
 Sensitivity scores use FullRegions. Validation supplies an additional audit
 of its active controls and nominal target predictions; target data remain blinded.
 

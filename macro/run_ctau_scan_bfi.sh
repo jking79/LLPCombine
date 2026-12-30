@@ -24,15 +24,15 @@
 #
 # Examples:
 #   bash macro/run_ctau_scan_bfi.sh \
-#       config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
+#       config_v54/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
 #       50  5 10 20 30 75 100
 #
 #   bash macro/run_ctau_scan_bfi.sh --continue --workers 8 \
-#       config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
+#       config_v54/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml \
 #       50  10 30 100
 #
 #   bash macro/run_ctau_scan_bfi.sh --target-zrate 1 --target-grate 0 \
-#       config_master/LittleGuy_Compressed_FullRegions_MixDelShape_AnalysisConfig.yaml \
+#       config_adjAmp/LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml \
 #       50  5 10 20 30 75 100
 #
 # Run from the LLPCombine root directory (where BFI.x lives).

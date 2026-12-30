@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 
-CONFIG_DIR = Path(__file__).resolve().parents[1] / "config_master" / "adjamp"
+CONFIG_DIR = Path(__file__).resolve().parents[1] / "config_adjAmp"
 MODELS = ("BigGuy_NonCompressed", "LittleGuy_Compressed")
 
 

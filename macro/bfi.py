@@ -45,12 +45,12 @@ Usage
 -----
 Single BFI JSON (same naming rules as BFI.x, e.g. Name_Z50G50.json):
 
-    python3 macro/bfi.py config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+    python3 macro/bfi.py config_v54/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
 
 ctau scan (same output names as run_ctau_scan_bfi.sh: Name_ctau30_Z50G50.json):
 
     python3 macro/bfi.py --source-ctau 50 --target-ctau 5,10,20,30,75,100 \\
-        config_master/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+        config_v54/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
 
 ctau scan over a signal key with several ctau samples per mass point (e.g. 0.1, 20, 300 cm): each target uses
 the sample at that ctau, else the closest one above it reweighted down, else the longest one reweighted up:
@@ -65,7 +65,7 @@ Use post-skim alternate timing selections from a sidecar manifest (the output
 directory must be separate from the original BFI JSONs):
 
     python3 macro/bfi.py --sidecar-manifest late_time_sidecars_cut2p0/sidecar_manifest.json \\
-        -o json_latecut2p0 config_master/adjamp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+        -o json_latecut2p0 config_adjAmp/BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
 
 Validate against a JSON made by BFI.x:
 
