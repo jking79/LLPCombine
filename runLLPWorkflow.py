@@ -3,6 +3,8 @@
 
 Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -FullCombo                 # v54 inputs
+    python3 runLLPWorkflow.py -FullCombo --years run2 --bfi-only
+    python3 runLLPWorkflow.py -FullCombo --model LittleGuy --robust-hesse --continue-on-fit-failure
     python3 runLLPWorkflow.py -ValidateCombo             # v54 inputs
     python3 runLLPWorkflow.py -FullComboAdjAmp           # adjAmp inputs
     python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
@@ -310,7 +312,8 @@ def run_analysis(
     robust_hesse: bool = False,
     fitdiag_shape_toys: int | None = None,
     fitdiag_seed: int | None = None,
-) -> None:
+    continue_on_fit_failure: bool = False,
+) -> str | None:
     print(f"\n=== {analysis.label} ({workflow.skim_version}, {workflow.kind}) ===")
     json_path = output_json_path(analysis)
     fit_root = card_root(analysis)
@@ -391,12 +394,19 @@ def run_analysis(
         raise WorkflowError(f"BF reported success but no {SIGNAL} datacards were found under {fit_root}")
     print(f"Found {len(points)} {SIGNAL} signal-point datacard(s).")
 
-    run_logged(
-        f"{analysis.label} FitDiagnostics",
-        fitdiag_command,
-        log_dir / f"{analysis.label}_FitDiagnostics.log",
-    )
-    validate_fit_diagnostics(fit_root, points)
+    fit_failure = None
+    try:
+        run_logged(
+            f"{analysis.label} FitDiagnostics",
+            fitdiag_command,
+            log_dir / f"{analysis.label}_FitDiagnostics.log",
+        )
+        validate_fit_diagnostics(fit_root, points)
+    except WorkflowError as exc:
+        if not continue_on_fit_failure:
+            raise
+        fit_failure = str(exc)
+        print(f"WARNING: {fit_failure}. Continuing with independent stages.", file=sys.stderr, flush=True)
 
     if workflow.kind == "full":
         run_logged(
@@ -412,6 +422,7 @@ def run_analysis(
             log_dir / f"{analysis.label}_Limits.log",
         )
         validate_limits(analysis, points)
+    return fit_failure
 
 
 def main(argv=None) -> int:
@@ -425,6 +436,12 @@ def main(argv=None) -> int:
                        help="FullRegions, combined Run2+Run3, AdjAmp skims, with limits")
     modes.add_argument("-ValidateComboAdjAmp", "-ValidateAdjAmp", dest="workflow", action="store_const", const="validation_adjamp",
                        help="Validation, combined Run2+Run3, AdjAmp skims, with FitDiagnostics")
+    parser.add_argument("--years", choices=("all", "run2", "run3"), default="all",
+                        help="v54 data period for independent fits (default: all)")
+    parser.add_argument("--model", choices=("BigGuy", "LittleGuy"), help="run only this search (default: both)")
+    parser.add_argument("--continue-on-fit-failure", action="store_true",
+                        help="continue to FullRegions limits and remaining searches after FitDiagnostics fails; "
+                             "return exit code 1 at the end if any fit failed")
     parser.add_argument("--dry-run", action="store_true", help="show the selected steps without running them")
     parser.add_argument("--threads", type=int, default=8, help="ROOT threads for Python BFI (default: 8)")
     parser.add_argument("--batch", type=int, default=8, help="inputs per Python BFI event-loop batch (default: 8)")
@@ -455,6 +472,17 @@ def main(argv=None) -> int:
 
     workflow = WORKFLOWS[args.workflow]
     try:
+        if args.years != "all":
+            if workflow.skim_version != "v54":
+                raise WorkflowError("Single-era workflows require v54")
+            era = {"run2": "Run2Only", "run3": "Run3Only"}[args.years]
+            folder = Path("config_v54") / era
+            analyses = tuple(
+                replace(a, analysis_config=str(folder / Path(a.analysis_config).name),
+                        fit_config=str(folder / Path(a.fit_config).name))
+                for a in workflow.analyses
+            )
+            workflow = replace(workflow, key=f"{workflow.key}_{era}", analyses=analyses)
         if args.stored_wpts_2p5:
             if workflow.skim_version != "AdjAmp":
                 raise WorkflowError("Stored WPTS comparison requires an AdjAmp workflow")
@@ -467,7 +495,8 @@ def main(argv=None) -> int:
             cut = read_sidecar_cut(manifest)
             analyses = tuple(replace(a, manifest=manifest, late_time_cut=cut) for a in workflow.analyses)
             workflow = replace(workflow, key=workflow.key + "_" + timing_tag(analyses[0]), analyses=analyses)
-        analyses = workflow.analyses
+        analyses = tuple(a for a in workflow.analyses if not args.model or a.label == args.model)
+        workflow = replace(workflow, analyses=analyses)
         if args.from_bfi and not args.dry_run:
             for a in analyses:
                 if not output_json_path(a).is_file():
@@ -488,7 +517,10 @@ def main(argv=None) -> int:
 
         if args.dry_run:
             backend = "Python bfi.py/bf.py" if workflow.sample_tool else f"{workflow.bfi_binary} + BF.x"
-            print(f"Mode: {workflow.kind}; skim set: {workflow.skim_version}; backend: {backend}; order: BigGuy, then LittleGuy")
+            order = ", then ".join(a.label for a in analyses)
+            print(f"Mode: {workflow.kind}; skim set: {workflow.skim_version}; backend: {backend}; order: {order}")
+            if args.continue_on_fit_failure:
+                print("FitDiagnostics failures will be reported after the remaining stages.")
             if existing:
                 print("Existing paths detected; a real run needs --force:")
                 for path in existing:
@@ -506,12 +538,21 @@ def main(argv=None) -> int:
             print("--force enabled: BF will replace per-signal card folders, including their prior ROOT outputs.")
         log_dir.mkdir(parents=True, exist_ok=False)
         print(f"Logs: {log_dir.relative_to(ROOT)}")
+        fit_failures = []
         for analysis in analyses:
-            run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
+            failure = run_analysis(analysis, workflow, log_dir, args.force, args.threads, args.batch,
                          args.bfi_only, args.from_bfi, False,
+                         continue_on_fit_failure=args.continue_on_fit_failure,
                          robust_hesse=args.robust_hesse,
                          fitdiag_shape_toys=args.fitdiag_shape_toys,
                          fitdiag_seed=args.fitdiag_seed)
+            if failure:
+                fit_failures.append(failure)
+        if fit_failures:
+            print("\nRemaining stages completed with FitDiagnostics failures:", file=sys.stderr)
+            for failure in fit_failures:
+                print(f"  {failure}", file=sys.stderr)
+            return 1
         print("\nWorkflow completed successfully.")
         return 0
     except (WorkflowError, OSError, json.JSONDecodeError) as exc:

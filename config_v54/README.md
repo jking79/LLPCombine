@@ -8,8 +8,20 @@ samples and luminosities. The pre-update set is in commit c6d712d.
 Use runLLPWorkflow.py -FullCombo for FullRegions and -ValidateCombo for
 Validation. Both use the stored v54 timing at 2.5. FullRegions blinds SR data.
 The combined Validation configs use data_blinding: validation to count the
-actual VR targets. The standalone Run2Only and Run3Only files use older
-direct cuts and are separate from the combined validation workflow.
+actual VR targets. The top-level BigGuy Run2Only and Run3Only YAMLs are legacy direct-cut files.
+The independent era workflows use the Run2Only/ and Run3Only/ subdirectories.
+Each mirrors the combined selections and fit definitions, with era-specific
+data, luminosity and output names. Use --years run2 or --years run3 for
+either v54 workflow. The default --years all selects the combined configs.
+
+For a BFI-only audit from the repository root, run:
+
+    python3 runLLPWorkflow.py -FullCombo --years run2 --bfi-only
+    python3 macro/llpresults_local.py audit config_v54/Run2Only/audit_full.yaml --output-dir results_private/v54_Run2Only/sparse_bin_audit
+
+For Run 3 use run3 and Run3Only. Each audit reads the two FullRegions BFI
+JSONs and checks active controls, including normalization anchors. To run
+validation masks or GoF, pass the corresponding subdirectory's closure_masks.json.
 
 LittleGuy FullRegions and Validation use two delayed-photon bins, with
 RISR in [0.4, 0.75) and [0.75, infinity). The validation fit retains the

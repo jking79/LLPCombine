@@ -443,7 +443,8 @@ def audit_bfi(
         data_values = processes.get("data")
         if isinstance(data_values, (list, tuple)) and len(data_values) >= 3:
             data_count = safe_float(data_values[0])
-            is_control = bool(fit_channel and re.search(r"CR", fit_channel, re.IGNORECASE))
+            # Normalization anchors are CR bins inside a shape-transfer SR group.
+            is_control = bool(fit_channel and "CR" in bin_name and "SR" not in bin_name)
             data_flags = []
             if is_control and data_count is not None:
                 if data_count <= 0:
