@@ -69,14 +69,26 @@ class ValidationBlindingTests(unittest.TestCase):
                                     ('LittleGuy_Compressed','mixDelSV_SR','MixDel')]:
             folder=ROOT/'config_adjAmp'
             full=yaml.safe_load((folder/(stem+'_FullRegions_AnalysisConfig.yaml')).read_text())
-            # The last predicate of the full high side is the Any(high SV) test.
-            predicate=bfi._strip_cut_parens(full[alias][-1])
-            expected=''.join(predicate.split())
+            # The validation veto must use the same high-side flag as FullRegions.
+            expected=bfi._strip_cut_parens(full[alias][-1]).split(' == ')[0]
             cfg=load(folder/(stem+'_Validation_AnalysisConfig.yaml'))
             for target in cfg.bins:
                 if target.name.startswith(channel) and 'MidDxySigValSR' in target.combined:
                     cut=''.join(target.combined.split())
-                    self.assertIn('!('+expected+')',cut,target.name)
+                    self.assertIn('(!'+expected+')',cut,target.name)
+
+    def test_adjamp_mixdel_uses_compressed_no_veto_photons_and_open_anchor(self):
+        for selection in ('FullRegions', 'Validation'):
+            cfg = load(ROOT / 'config_adjAmp' / f'LittleGuy_Compressed_{selection}_AnalysisConfig.yaml')
+            mixed = [b for b in cfg.bins if b.name.startswith('MixDel_')]
+            self.assertEqual(len(mixed), 6)
+            for b in mixed:
+                self.assertIn('passNPhoGe1SelectionCompLateSignal', b.combined)
+                if b.name.endswith('00'):
+                    self.assertIn('rjrIsr_RIsr < 0.6', b.combined)
+                    self.assertNotIn('rjrIsr_RIsr >= 0.4', b.combined)
+            with self.assertRaisesRegex(ValueError, 'compressed MixDel'):
+                bfi.apply_sidecar_cuts(cfg, {'records': [{}]})
 
     def test_boolean_proof_and_sidecar_aliases(self):
         safe=['passXValSR == 1','bfiLate_passXValSR != 0',

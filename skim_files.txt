@@ -102,3 +102,7 @@ root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/
 root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2350_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
 root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p1__SVHPM100_FullMini_v38__fullskim_adjamp.root
 root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p5__SVHPM100_FullMini_v38__fullskim_adjamp.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-0p1cm_2022__SVHPM100_FullMini_v38__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-20cm_2022__SVHPM100_FullMini_v38__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-300cm_2022__SVHPM100_FullMini_v38__fullskim_adjampres.root
+root://cmseos.fnal.gov//store/user/lpcsusylep/malazaro/KUCMSSkims/skims_vAdjAmp/T5Zg_mGo-2300_mN2-1200_mN1-1000_N2ctau-300cm_2022__SVHPM100_FullMini_v38__fullskim_adjampres.root

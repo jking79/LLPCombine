@@ -39,7 +39,7 @@ class CtauSidecarTests(unittest.TestCase):
     def test_stored_timing_uses_separate_scan_without_sidecars(self):
         status, log = self.invoke('prepare', '--stored-wpts-2p5', '--dry-run')
         self.assertEqual(status, 0, log)
-        self.assertIn('ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5', log)
+        self.assertIn('ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5_masterMix', log)
         self.assertIn('--stored-wpts-2p5', log)
         self.assertNotIn('--sidecar-manifest', log)
 

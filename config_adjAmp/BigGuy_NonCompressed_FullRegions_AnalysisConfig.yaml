@@ -42,12 +42,10 @@ SVgeHad1_CR: &SVgeHad1_CR
 # Retain the skim's hadronic-ID requirement and selected-leptonic-SV veto.
 # An event with any qualifying SV at or above 450 is excluded from the low side.
 SVDelayed_CR: &SVDelayed_CR
-  - "((passNHadGe1SelectionLowDxySigCR == 1) || (passNHadGe1SelectionHighDxySigSR == 1))"
-  - "!(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_dxySig >= 450)))"
+  - "(passSVDelayedCR == 1)"
 
 SVDelayed_SR: &SVDelayed_SR
-  - "((passNHadGe1SelectionLowDxySigCR == 1) || (passNHadGe1SelectionHighDxySigSR == 1))"
-  - "(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_dxySig >= 450)))"
+  - "(passSVDelayedSR == 1)"
 
 ################################ Ge1Lep Kinematic Bins (2 Ms x 2 Rs = 4 bins) ################################
 
@@ -74,13 +72,13 @@ bHad21: &bHad21
   - "((rjr_Ms[0] >= 3000) && (rjr_Rs[0] >= 0.35))"
 
 DelayedBin00: &DelayedBin00
-  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.4))"
 DelayedBin10: &DelayedBin10
-  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.4))"
 DelayedBin01: &DelayedBin01
-  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.35))"
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.4))"
 DelayedBin11: &DelayedBin11
-  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.35))"
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.4))"
     #DelayedBin00: &DelayedBin00
     #  - "(rjr_Ms[0] >= 2000)"
     #  - "(rjr_Rs[0] >= 0.3)"
@@ -196,7 +194,7 @@ Ch11CReq2PhoMedIsoPrompt: &Ch11CReq2PhoMedIsoPrompt
 balRJRJets: &balRJRJets
   - "( ( rjrNJetsJa[0] >= 3 && rjrNJetsJb[0] >= 2 ) || ( rjrNJetsJa[0] >= 2 && rjrNJetsJb[0] >= 3 ) )"
 
-# Timing is supplied by the sidecar manifest; use the 2.0 sidecars for this production.
+# Stored WPTS 2.5 by default. A sidecar manifest supplies alternate timing.
 geq1LateSignalPhotons: &geq1LateSignalPhotons
   - "(passNPhoGe1SelectionLateSignal == 1)"
   #- "(nBaseLinePhotons > 0)"

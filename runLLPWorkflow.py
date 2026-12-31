@@ -124,7 +124,7 @@ class WorkflowError(RuntimeError):
 
 def timing_tag(analysis: Analysis) -> str:
     if analysis.stored_timing:
-        return "stored2p5"
+        return "stored2p5_masterMix"
     if analysis.manifest is None:
         return ""
     if analysis.late_time_cut is None:
@@ -336,6 +336,8 @@ def run_analysis(
             bfi_command.extend(["--sidecar-manifest", str(analysis.manifest), "-o", str(json_path.parent)])
         elif analysis.stored_timing:
             bfi_command.extend(["--stored-wpts-2p5", "-o", str(json_path.parent)])
+        if analysis.stored_timing:
+            bfi_command.extend(["--cache-dir", "bfi_cache_" + timing_tag(analysis)])
         bf_command = [
             sys.executable,
             "macro/bf.py",
@@ -454,7 +456,7 @@ def main(argv=None) -> int:
     timing.add_argument("--sidecar-manifest", type=Path,
                         help="AdjAmp timing sidecars; the manifest threshold sets the output tag")
     timing.add_argument("--stored-wpts-2p5", action="store_true",
-                        help="use stored AdjAmp flags without sidecars, in separate stored2p5 outputs")
+                        help="use stored AdjAmp flags without sidecars, in separate stored2p5_masterMix outputs")
     parser.add_argument('--robust-hesse', action='store_true',
                         help='pass opt-in robust Hesse settings to FitDiagnostics for both analyses')
     parser.add_argument('--fitdiag-shape-toys', type=int,
@@ -487,7 +489,7 @@ def main(argv=None) -> int:
             if workflow.skim_version != "AdjAmp":
                 raise WorkflowError("Stored WPTS comparison requires an AdjAmp workflow")
             analyses = tuple(replace(a, stored_timing=True, late_time_cut=2.5) for a in workflow.analyses)
-            workflow = replace(workflow, key=workflow.key + "_stored2p5", analyses=analyses)
+            workflow = replace(workflow, key=workflow.key + "_" + timing_tag(analyses[0]), analyses=analyses)
         if args.sidecar_manifest:
             if workflow.skim_version != "AdjAmp":
                 raise WorkflowError("Sidecars require an AdjAmp workflow")

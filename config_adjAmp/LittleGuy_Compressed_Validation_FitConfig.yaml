@@ -4,7 +4,7 @@
 # Fit config for Compressed_FullRegions_2RISRBins_AnalysisConfig
 #
 # Ch 1 (SVonly):      shape_transfer  — anchor SVonly_AnchorCR predicts SVonly_SR
-# Ch 2 (DelPho):      ABCD_fit        — 4-cell timing x BH-score, 2-bin RISR [0.6, 0.75) and >= 0.75
+# Ch 2 (DelPho):      ABCD_fit        — 4-cell timing x BH-score, 2-bin RISR [0.4, 0.75) and >= 0.75
 # Ch 3 (Eq2Pho):      shape_transfer  — Eq2Pho_MedIsoCR predicts Eq2Pho_TightIsoSR
 # Ch 4 (MixDel):      shape_transfer  — MixDel_AnchorCR predicts MixDel_SR
 # Ch 5 (MixPrompt):   shape_transfer  — MixPrompt_CR predicts MixPromptSV_SR
@@ -16,6 +16,7 @@
 #   such that A = B*C/D
 
 fitname: "LittleGuy_Compressed_Validation_vAdjAmp_AllYears"
+master_mix: true
 asimov: False
 datadriven: True
 
@@ -70,11 +71,9 @@ shape_transfer_fit:
     DelPho_BHLateCR:
       - "DelPho_BHLateCR00"
       - "DelPho_BHLateCR10"
-      - "DelPho_BHLateCR20"
     DelPho_NotBHLateSR:
       - "DelPho_NotBHLateSR00"
       - "DelPho_NotBHLateSR10"
-      - "DelPho_NotBHLateSR20"
 
   channel_association:
     SVonly_AnchorCR:
@@ -96,22 +95,18 @@ ABCD_fit:
     DelPho_NotBHLateSR:
       - "DelPho_NotBHLateSR00"
       - "DelPho_NotBHLateSR10"
-      - "DelPho_NotBHLateSR20"
     DelPho_MedIsoEarlyCR:
       - "DelPho_MedIsoEarlyCR00"
       - "DelPho_MedIsoEarlyCR10"
-      - "DelPho_MedIsoEarlyCR20"
     DelPho_MedIsoLateCR:
       - "DelPho_MedIsoLateCR00"
       - "DelPho_MedIsoLateCR10"
-      - "DelPho_MedIsoLateCR20"
     DelPho_TightIsoEarlyCR:
       - "DelPho_TightIsoEarlyCR00"
       - "DelPho_TightIsoEarlyCR10"
-      - "DelPho_TightIsoEarlyCR20"
 
   channel_association:
-    # A = B*C/D: SR (notBH late) predicted by [BH late, notBH early, BH early]
+    # Prompt tail = medium late * tight early / medium early.
     DelPho_NotBHLateSR:
       bkgprompt:
         - "DelPho_MedIsoLateCR"

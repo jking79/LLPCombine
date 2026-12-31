@@ -104,8 +104,7 @@
         ],
         "delayed_photon_abcd": [
           "DelPho_NotBHLateSR00",
-          "DelPho_NotBHLateSR10",
-          "DelPho_NotBHLateSR20"
+          "DelPho_NotBHLateSR10"
         ],
         "all_validation": [
           "SVonly_SR10",
@@ -118,8 +117,7 @@
           "MixDel_SR10",
           "MixDel_SR20",
           "DelPho_NotBHLateSR00",
-          "DelPho_NotBHLateSR10",
-          "DelPho_NotBHLateSR20"
+          "DelPho_NotBHLateSR10"
         ]
       }
     }

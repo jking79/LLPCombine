@@ -105,6 +105,7 @@ RUNYR_MAP = OrderedDict([("Run3", ["22", "23", "24", "25", "26"]),
 # Integrated luminosity in fb^-1 of each data-taking year, read from llpcombine.LUMI_FB (the only place
 # the numbers are defined: edit them there).  "MET16" -> "16".
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from mixed_selections import MIX_PHOTON, STORED_FLAGS, define_rdf, inputs as mixed_inputs
 from llpcombine import LUMI_FB as _LUMI_FB     # noqa: E402  (llpcombine imports bfi only lazily: no cycle)
 YEAR_LUMI = OrderedDict((k[3:], v) for k, v in _LUMI_FB.items())
 LUMI_RUNS = ("Run2", "Run3")    # LumiMap::Runs()
@@ -119,6 +120,7 @@ SIGNAL_META_VERSION = 1
 SIGNAL_NORM_VERSION = 1
 SIDECAR_ALIAS = "lateTimeSidecar"
 SIDECAR_OUTPUT_FIELDS = frozenset([
+    MIX_PHOTON,
     "nblNonpromptPhotons", "nblPromptPhotons",
     "passNPhoGe1SelectionEarlyBeamHaloCR",
     "passNPhoGe1SelectionLateBeamHaloCR",
@@ -815,7 +817,8 @@ def load_sidecar_manifest(path):
     identity.sort(key=lambda item: item[0])
     namespace = hashlib.sha1(json.dumps([late_cut, identity], sort_keys=True).encode()).hexdigest()[:16]
     return {"manifest_path": os.path.abspath(path), "late_cut": late_cut, "prefix": prefix,
-            "files": files, "namespace": namespace, "records": manifest.get("inputs", [])}
+            "files": files, "namespace": namespace, "records": manifest.get("inputs", []),
+            "compressed_mixdel": manifest.get("compressed_mixdel", False)}
 
 
 def _sidecar_path(source, sidecar):
@@ -841,6 +844,8 @@ def apply_sidecar_cuts(cfg, sidecar):
                                      "bfiLate_" + name, updated)
             new_cuts.append(updated)
         bins.append(BinConfig(old_bin.name, new_cuts))
+    if MIX_PHOTON in fields and sidecar.get("records") and not sidecar.get("compressed_mixdel"):
+        raise ValueError("This manifest lacks the compressed MixDel flag. Regenerate with makeLateTimeSidecars.py.")
     if not fields:
         raise ValueError("--sidecar-manifest was provided, but this config does not use any supported "
                          "late-time selection fields")
@@ -1579,6 +1584,8 @@ class RDFBackend(object):
     def _cut_nodes(df, bins):
         """bins: {key: [cut strings]} -> {key: RNode after all its cuts} via a prefix tree."""
         tree, out = {}, {}
+        requested = {name for cuts in bins.values() for cut in cuts for name in cut_names(cut)}
+        df = define_rdf(df, requested)
         for key, cuts in bins.items():
             node, level = df, tree
             for c in cuts:
@@ -1920,6 +1927,9 @@ def check_branches(backend, jobs, cuts_by_hash):
         for h in miss:
             for c in cuts_by_hash[h]:
                 used |= cut_names(c)
+        flags = used.intersection(STORED_FLAGS)
+        used.difference_update(flags)
+        used.update(mixed_inputs(flags))
         lacking = sorted(used - have)
         if lacking:
             bad.append((u, lacking))

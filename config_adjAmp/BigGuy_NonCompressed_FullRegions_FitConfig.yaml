@@ -1,5 +1,6 @@
 #test fit config
 fitname: "BigGuy_NonCompressed_FullRegions_vAdjAmp_AllYears"
+master_mix: true
 asimov: True
 datadriven: True
 
@@ -132,15 +133,17 @@ ABCD_fit:
   #can add channel associations for stacked ABCD fits
 #extra systematics
 systematics:
-  #sys0:
-  #    type: "param"
-  #    name: "Ch8SRgeq1PhoNotBHLateTightIsoNorm"
-  #    init_val: 0.3
-  #    bins:
-  #      - "Ch8SRgeq1PhoNotBHLateTightIso00"
-  #      - "Ch8SRgeq1PhoNotBHLateTightIso01"
-  #      - "Ch8SRgeq1PhoNotBHLateTightIso10"
-
+  sys0:
+      type: "lnN"
+      name: "TF_Ch8SRgeq1PhoNotBHLateTightIso" #uncertainty on transfer factor
+      init_val: 1.05
+      procs:
+        - "bkg"
+      bins:
+        - "Ch8SRgeq1PhoNotBHLateTightIso00"
+        - "Ch8SRgeq1PhoNotBHLateTightIso01"
+        - "Ch8SRgeq1PhoNotBHLateTightIso10"
+        - "Ch8SRgeq1PhoNotBHLateTightIso11"
   #pin CR channels
   sys1:
       type: "lnN"

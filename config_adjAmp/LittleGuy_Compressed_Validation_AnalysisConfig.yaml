@@ -35,7 +35,7 @@ mixDelSV_CR: &mixDelSV_CR
 
 mixDelSV_SR: &mixDelSV_SR
   - "(passNSVGe1SelectionMidDxySigValSR == 1)"
-  - "!(ROOT::VecOps::Any((HadronicSV_passHadronicID == 1) && (HadronicSV_mass >= 15) && (HadronicSV_dxySig >= 400)) || ROOT::VecOps::Any(((LeptonicSV_passElectronID == 1) || (LeptonicSV_passMuonID == 1)) && (LeptonicSV_mass >= 10) && (LeptonicSV_dxySig >= 500)))"
+  - "(!passMixDelSVSR)"
 
 ##############################################################################
 # Photon selections
@@ -84,7 +84,7 @@ geq1PhoNotBHLate: &geq1PhoNotBHLate
 
 # late notBH tight-iso photon without the BH veto (MixDel shape-transfer bins)
 geq1PhoNotBHLateSignal: &geq1PhoNotBHLateSignal
-  - "(passNPhoGe1SelectionLateSignal == 1)"
+  - "(passNPhoGe1SelectionCompLateSignal == 1)"
 
 # prompt-photon ABCD cells for bkgprompt in DelPho
 geq1PhoMedIsoEarly: &geq1PhoMedIsoEarly
@@ -128,7 +128,7 @@ phoCR_eq2prompt: &phoCR_eq2prompt
 kinSV: &kinSV
   - "(rjrIsr_PtIsr > 500 && rjrIsr_nSVisObjects > 0 && rjrIsr_RIsr >= 0.4)"
 
-# Ch 2: ptISR > 600, nSVisObjects > 2 (RISR handled by bin)
+# Ch 2: ptISR > 850, nSVisObjects > 0 (RISR handled by bin)
 kinDelPho: &kinDelPho
   - "(rjrIsr_PtIsr > 850 && rjrIsr_nSVisObjects > 0)"
 
@@ -149,7 +149,7 @@ kinMixPrompt: &kinMixPrompt
 ##############################################################################
 
 # 3-bin [0.4, 0.6, 0.75] — Ch 1 and Ch 5
-# 2-bin [0.6, 0.75) and >= 0.75 — Ch 2 and Ch 4 (b10 and b20)
+# DelPho: [0.4, 0.75) and >= 0.75. MixDel: <0.6, [0.6,0.75), >=0.75.
 b00: &b00
   - "((rjrIsr_RIsr >= 0.4) && (rjrIsr_RIsr < 0.6))"
 b10: &b10
@@ -158,6 +158,12 @@ b20: &b20
   - "(rjrIsr_RIsr >= 0.75)"
 
 # 4-bin [0.4, 0.6, 0.75, 0.9] — Ch 3 (b00 and b10 shared above)
+b00mixdel: &b00mixdel
+  - "(rjrIsr_RIsr < 0.6)"
+b00p: &b00p
+  - "((rjrIsr_RIsr >= 0.4) && (rjrIsr_RIsr < 0.75))"
+b10p: &b10p
+  - "(rjrIsr_RIsr >= 0.75)"
 b20p: &b20p
   - "((rjrIsr_RIsr >= 0.75) && (rjrIsr_RIsr < 0.9))"
 b30p: &b30p
@@ -175,7 +181,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinMixDel
-      - *b00
+      - *b00mixdel
       - *mixDelSV_CR
       - *geq1PhoNotBHLateSignal
 
@@ -202,7 +208,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinMixDel
-      - *b00
+      - *b00mixdel
       - *mixDelSV_SR
       - *geq1PhoNotBHLateSignal
 
@@ -358,7 +364,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoBHEarly
 
@@ -367,7 +373,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoBHLate
 
@@ -376,7 +382,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoNotBHEarly
 
@@ -385,7 +391,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoNotBHLate
 
@@ -394,7 +400,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoMedIsoEarly
 
@@ -403,7 +409,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoMedIsoLate
 
@@ -412,7 +418,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b00
+      - *b00p
       - *noSV
       - *geq1PhoTightIsoEarly
 
@@ -421,7 +427,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoBHEarly
 
@@ -430,7 +436,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoBHLate
 
@@ -439,7 +445,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoNotBHEarly
 
@@ -448,7 +454,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoNotBHLate
 
@@ -457,7 +463,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoMedIsoEarly
 
@@ -466,7 +472,7 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoMedIsoLate
 
@@ -475,74 +481,10 @@ bins:
       - *baseline_cuts
       - *Cleaning
       - *kinDelPho
-      - *b10
+      - *b10p
       - *noSV
       - *geq1PhoTightIsoEarly
 
-  DelPho_BHEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoBHEarly
-
-  DelPho_BHLateCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoBHLate
-
-  DelPho_NotBHEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoNotBHEarly
-
-  DelPho_NotBHLateSR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoNotBHLate
-
-  DelPho_MedIsoEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoMedIsoEarly
-
-  DelPho_MedIsoLateCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoMedIsoLate
-
-  DelPho_TightIsoEarlyCR20:
-    cuts:
-      - *baseline_cuts
-      - *Cleaning
-      - *kinDelPho
-      - *b20
-      - *noSV
-      - *geq1PhoTightIsoEarly
-
-  # \u2500\u2500 Ch 4: Delayed Photon + 0 SV \u2014
   Eq2Pho_MedIsoCR00:
     cuts:
       - *baseline_cuts

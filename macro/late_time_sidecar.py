@@ -34,7 +34,11 @@ INPUT_BRANCHES = [
     "nblValEq2MedIsoPhotons", "nblValEq2TightIsoPhotons",
 ]
 
+# This flag has no original skim branch. The verifier uses the explicit
+# v54 expression on stored counts and the compressed candidate as reference.
+MIX_PHOTON = "passNPhoGe1SelectionCompLateSignal"
 BOOL_OUTPUTS = [
+    MIX_PHOTON,
     "passNPhoGe1SelectionEarlyBeamHaloCR",
     "passNPhoGe1SelectionLateBeamHaloCR",
     "passNPhoGe1SelectionEarlyNotBHCR",
@@ -83,7 +87,7 @@ TIME_OUTPUTS = [
     "val_npmedisonotbh_tagged_lead_timesig",
 ]
 
-COMPARE_BRANCHES = COUNT_OUTPUTS + BOOL_OUTPUTS + TIME_OUTPUTS
+COMPARE_BRANCHES = COUNT_OUTPUTS + [name for name in BOOL_OUTPUTS if name != MIX_PHOTON] + TIME_OUTPUTS
 
 
 def open_uproot(path, **options):
@@ -232,6 +236,7 @@ def calculate(arrays, entry_start: int, late_cut: float) -> Dict[str, np.ndarray
         "passNPhoGe1SelectionCompLateMedIsoCR": has_nonprompt & (n_bh_comp == 0) & (n_notbh_tight_comp == 0) & (n_notbh_med_comp > 0) & (notbh_med_comp_t >= late_cut),
         "passNPhoGe1SelectionCompEarlyTightIsoCR": has_nonprompt & (n_bh_comp == 0) & (n_notbh_tight_comp > 0) & (notbh_comp_t >= EARLY_BH_TIME_CUT) & (notbh_comp_t < EARLY_TIME_CUT) & (notbh_comp_p != -999) & ~in_notbh_comp_phi,
         "passNPhoGe1SelectionCompLateNotBHTightIsoSR": has_nonprompt & (n_bh_comp == 0) & (n_notbh_tight_comp > 0) & (notbh_comp_t >= late_cut),
+        MIX_PHOTON: has_nonprompt & (n_notbh_tight_comp > 0) & (notbh_comp_t >= late_cut),
         "passNPhoGe1SelectionLateSignal": has_nonprompt & (n_notbh_tight > 0) & (notbh_t >= late_cut),
         "passNPhoGe1SelectionEarlyBeamHaloValCR": (n_val_bh > 0) & has_nonprompt & (val_bh_t < EARLY_BH_TIME_CUT) & (val_bh_t != -999),
         "passNPhoGe1SelectionLateBeamHaloValCR": (n_val_bh > 0) & has_nonprompt & (val_bh_t >= late_cut),

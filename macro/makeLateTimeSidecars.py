@@ -121,6 +121,7 @@ def main():
         "early_beam_halo_time_cut": -3.0,
         "algorithm": "KUCMSAodSkimmer_Photons timing-region logic, post-skim port",
         "diagnostic_candidate_branches": args.include_diagnostics,
+        "compressed_mixdel": True,
         "inputs": [],
     }
     branch_types = output_schema(args.late_cut, args.include_diagnostics)

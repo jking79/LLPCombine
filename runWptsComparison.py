@@ -471,7 +471,7 @@ def main(argv=None):
                         help="override a cut's manifest location; default 2.5 uses original flags")
     parser.add_argument("--config-dir", type=Path, default=ROOT / "config_adjAmp")
     parser.add_argument("--sample-tool", type=Path, default=ROOT / "src/SampleTool.cpp")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "results_private/wpts_comparison")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "results_private/wpts_comparison_masterMix")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--min-events", type=int, default=5)

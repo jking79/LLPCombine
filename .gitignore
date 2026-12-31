@@ -5,6 +5,10 @@
 /json/
 /json_latecut2p0/
 /json_stored2p5/
+/json_stored2p5_masterMix/
+/bfi_cache_stored2p5_masterMix/
+/ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5_masterMix*/
+/late_time_sidecars_ref25_masterMix/
 /ctau_scan_vAdjAmp_AllYears_Z50G50_stored2p5/
 *.root
 combine_logger.out

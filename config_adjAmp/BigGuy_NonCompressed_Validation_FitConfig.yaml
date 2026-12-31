@@ -1,5 +1,6 @@
 #test fit config
 fitname: "BigGuy_NonCompressed_Validation_vAdjAmp_AllYears"
+master_mix: true
 asimov: False
 datadriven: True
 
@@ -123,6 +124,8 @@ ABCD_fit:
   #    target_channel: "Ch7CRgeq1PhoNotBHEarly" 
   #    process: "bkgprompt" 
   #    transfer_factor: auto
+  ratio_denom:
+    bkgprompt: "Ch16CRgeq1PhoMedIsoLate"
   #can add channel associations for stacked ABCD fits
 #extra systematics
 systematics:
