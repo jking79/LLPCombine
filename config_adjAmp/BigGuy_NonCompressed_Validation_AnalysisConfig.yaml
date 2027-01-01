@@ -75,13 +75,13 @@ bHad21: &bHad21
   - "((rjr_Ms[0] >= 3000) && (rjr_Rs[0] >= 0.35))"
 
 DelayedBin00: &DelayedBin00
-  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.29))"
 DelayedBin10: &DelayedBin10
-  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.35))"
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.15) && (rjr_Rs[0] < 0.29))"
 DelayedBin01: &DelayedBin01
-  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.35))"
+  - "((rjr_Ms[0] >= 2000) && (rjr_Ms[0] < 2600) && (rjr_Rs[0] >= 0.29))"
 DelayedBin11: &DelayedBin11
-  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.35))"
+  - "((rjr_Ms[0] >= 2600) && (rjr_Rs[0] >= 0.29))"
     #DelayedBin00: &DelayedBin00
     #  - "(rjr_Ms[0] >= 2000)"
     #  - "(rjr_Rs[0] >= 0.3)"
