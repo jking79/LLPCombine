@@ -1,0 +1,9 @@
+runs:
+  - label: BigGuy_NonCompressed_FullRegions_vAdjAmp_Run2Only
+    analysis_config: BigGuy_NonCompressed_FullRegions_AnalysisConfig.yaml
+    fit_config: BigGuy_NonCompressed_FullRegions_FitConfig.yaml
+    bfi_json: ../../json_stored2p5_masterMix/BigGuy_NonCompressed_FullRegions_vAdjAmp_Run2Only_Z50G50.json
+  - label: LittleGuy_Compressed_FullRegions_vAdjAmp_Run2Only
+    analysis_config: LittleGuy_Compressed_FullRegions_AnalysisConfig.yaml
+    fit_config: LittleGuy_Compressed_FullRegions_FitConfig.yaml
+    bfi_json: ../../json_stored2p5_masterMix/LittleGuy_Compressed_FullRegions_vAdjAmp_Run2Only_Z50G50.json

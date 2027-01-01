@@ -63,6 +63,37 @@ class SidecarWorkflowTests(unittest.TestCase):
                     self.assertNotIn(path, paths)
                     paths.add(path)
 
+    def test_adjamp_single_era_routes_both_searches_to_distinct_outputs(self):
+        self.write_manifest(2.5)
+        for year, era in (("run2", "Run2Only"), ("run3", "Run3Only")):
+            for mode, timing, tag in (
+                ("-FullComboAdjAmp", ["--stored-wpts-2p5"], "stored2p5_masterMix"),
+                ("-ValidateComboAdjAmp", ["--sidecar-manifest", self.manifest], "latecut2p5"),
+            ):
+                with self.subTest(year=year, mode=mode):
+                    result, text = self.invoke(mode, "--years", year, *timing, "--dry-run")
+                    self.assertEqual(result, 0, text)
+                    self.assertEqual(text.count("config_adjAmp/" + era + "/"), 4)
+                    self.assertEqual(text.count("BFI JSON: json_" + tag + "/"), 2)
+                    self.assertEqual(text.count("_vAdjAmp_" + era + "_Z50G50.json"), 4)
+                    self.assertEqual(text.count("_vAdjAmp_" + era + "_" + tag + "_gogoGZ_limits.json"),
+                                     2 if mode == "-FullComboAdjAmp" else 0)
+                    self.assertEqual(text.count("runFitDiagnostics.py datacards_"), 2)
+                    self.assertNotIn("AllYears", text)
+                    self.assertNotIn("--unblind", text)
+                    self.assertEqual("RunAndCollectLimits.py" in text, mode == "-FullComboAdjAmp")
+
+    def test_adjamp_single_era_requires_the_correct_timing_inputs(self):
+        self.write_manifest(2.25)
+        for mode, timing in (
+            ("-FullComboAdjAmp", []),
+            ("-ValidateComboAdjAmp", ["--stored-wpts-2p5"]),
+            ("-ValidateComboAdjAmp", ["--sidecar-manifest", self.manifest]),
+        ):
+            result, text = self.invoke(mode, "--years", "run2", *timing, "--dry-run")
+            self.assertEqual(result, 1, text)
+            self.assertIn("Single-era AdjAmp", text)
+
     def test_invalid_cut_rejected(self):
         for cut in (None, True, "2.25", float("nan"), float("inf"), -2.5, 20):
             with self.subTest(cut=cut):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the combined Run2+Run3 BFI/BF workflow for BigGuy and LittleGuy.
+"""Run the combined or single-era BFI/BF workflow for BigGuy and LittleGuy.
 
 Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -FullCombo                 # v54 inputs
@@ -7,6 +7,8 @@ Examples (from the LLPCombine directory on LPC):
     python3 runLLPWorkflow.py -FullCombo --model LittleGuy --robust-hesse --continue-on-fit-failure
     python3 runLLPWorkflow.py -ValidateCombo             # v54 inputs
     python3 runLLPWorkflow.py -FullComboAdjAmp           # adjAmp inputs
+    python3 runLLPWorkflow.py -FullComboAdjAmp --years run2 --stored-wpts-2p5 --bfi-only
+    python3 runLLPWorkflow.py -ValidateComboAdjAmp --years run3 --sidecar-manifest late_time_sidecars_ref25_masterMix/sidecar_manifest.json --bfi-only
     python3 runLLPWorkflow.py -ValidateComboAdjAmp       # adjAmp inputs
     python3 runLLPWorkflow.py -FullComboAdjAmp --robust-hesse --dry-run
 
@@ -428,18 +430,18 @@ def run_analysis(
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Run the combined Run2+Run3 LLPCombine workflow for v54 or AdjAmp skims.")
+    parser = argparse.ArgumentParser(description="Run the LLPCombine workflow for v54 or AdjAmp skims.")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("-FullCombo", dest="workflow", action="store_const", const="full_v54",
-                       help="FullRegions, combined Run2+Run3, v54 skims, with limits")
+                       help="FullRegions, v54 skims, with limits")
     modes.add_argument("-ValidateCombo", dest="workflow", action="store_const", const="validation_v54",
-                       help="Validation, combined Run2+Run3, v54 skims, with FitDiagnostics")
+                       help="Validation, v54 skims, with FitDiagnostics")
     modes.add_argument("-FullComboAdjAmp", "-FullAdjAmp", dest="workflow", action="store_const", const="full_adjamp",
-                       help="FullRegions, combined Run2+Run3, AdjAmp skims, with limits")
+                       help="FullRegions, AdjAmp skims, with limits")
     modes.add_argument("-ValidateComboAdjAmp", "-ValidateAdjAmp", dest="workflow", action="store_const", const="validation_adjamp",
-                       help="Validation, combined Run2+Run3, AdjAmp skims, with FitDiagnostics")
+                       help="Validation, AdjAmp skims, with FitDiagnostics")
     parser.add_argument("--years", choices=("all", "run2", "run3"), default="all",
-                        help="v54 data period for independent fits (default: all)")
+                        help="data period for independent fits (default: all, combined Run 2+Run 3)")
     parser.add_argument("--model", choices=("BigGuy", "LittleGuy"), help="run only this search (default: both)")
     parser.add_argument("--continue-on-fit-failure", action="store_true",
                         help="continue to FullRegions limits and remaining searches after FitDiagnostics fails; "
@@ -475,10 +477,14 @@ def main(argv=None) -> int:
     workflow = WORKFLOWS[args.workflow]
     try:
         if args.years != "all":
-            if workflow.skim_version != "v54":
-                raise WorkflowError("Single-era workflows require v54")
             era = {"run2": "Run2Only", "run3": "Run3Only"}[args.years]
-            folder = Path("config_v54") / era
+            if workflow.skim_version == "AdjAmp":
+                if workflow.kind == "full" and not args.stored_wpts_2p5:
+                    raise WorkflowError("Single-era AdjAmp FullRegions requires --stored-wpts-2p5")
+                if workflow.kind == "validation" and not args.sidecar_manifest:
+                    raise WorkflowError("Single-era AdjAmp Validation requires a 2.5 --sidecar-manifest "
+                                        "to correct the original signal validation flags")
+            folder = Path(workflow.analyses[0].analysis_config).parent / era
             analyses = tuple(
                 replace(a, analysis_config=str(folder / Path(a.analysis_config).name),
                         fit_config=str(folder / Path(a.fit_config).name))
@@ -495,6 +501,8 @@ def main(argv=None) -> int:
                 raise WorkflowError("Sidecars require an AdjAmp workflow")
             manifest = args.sidecar_manifest.resolve()
             cut = read_sidecar_cut(manifest)
+            if args.years != "all" and cut != 2.5:
+                raise WorkflowError("Single-era AdjAmp Validation requires a 2.5 sidecar manifest")
             analyses = tuple(replace(a, manifest=manifest, late_time_cut=cut) for a in workflow.analyses)
             workflow = replace(workflow, key=workflow.key + "_" + timing_tag(analyses[0]), analyses=analyses)
         analyses = tuple(a for a in workflow.analyses if not args.model or a.label == args.model)

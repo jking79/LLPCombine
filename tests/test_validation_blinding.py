@@ -47,6 +47,42 @@ class ValidationBlindingTests(unittest.TestCase):
                         self.assertTrue(bfi.data_bin_is_blinded(full,b.name))
                         self.assertTrue(all(b.hash not in unit.hashes for unit in full_inputs.data_units))
 
+    def test_adjamp_era_configs_preserve_combined_cuts_and_signal_grid(self):
+        base = ROOT / 'config_adjAmp'
+        catalog = bfi.load_sample_catalog(str(ROOT / 'src/SampleTool.cpp'))
+        for era in ('Run2Only', 'Run3Only'):
+            years = bfi.RUNYR_MAP[era[:4]]
+            folder = base / era
+            masks = json.loads((folder / 'closure_masks.json').read_text())['models']
+            for path in base.glob('*_AnalysisConfig.yaml'):
+                with self.subTest(era=era, config=path.name):
+                    combined = load(path)
+                    cfg = load(folder / path.name)
+                    self.assertEqual(cfg.data, sorted('MET' + year for year in years))
+                    self.assertEqual(cfg.luminosity, bfi._sum_lumi(years))
+                    self.assertEqual(cfg.signals, combined.signals)
+                    self.assertEqual(cfg.sample_split, 'none')
+                    self.assertEqual(cfg.data_blinding, combined.data_blinding)
+                    self.assertEqual(cfg.validation_data_bins, combined.validation_data_bins)
+                    self.assertEqual([(b.name, b.combined) for b in cfg.bins],
+                                     [(b.name, b.combined) for b in combined.bins])
+                    fit_name = path.name.replace('_AnalysisConfig', '_FitConfig')
+                    fit = bf.FitConfig(str(folder / fit_name))
+                    self.assertEqual(fit.fitname, Path(cfg.output_json).stem)
+                    expected_fit = yaml.safe_load((base / fit_name).read_text())
+                    expected_fit['fitname'] = expected_fit['fitname'].replace('AllYears', era)
+                    self.assertEqual(yaml.safe_load((folder / fit_name).read_text()), expected_fit)
+                    inputs = bfi.Inputs(cfg, catalog, cfg.luminosity, False)
+                    self.assertEqual(len(inputs.sig_units), 35)
+                    self.assertEqual({lumi for unit, lumi in inputs.sig_units.values()}, {cfg.luminosity})
+                    if cfg.data_blinding == 'validation':
+                        model = path.name.split('_')[0]
+                        self.assertEqual(cfg.validation_data_bins, set(masks[model]['masks']['all_validation']))
+                    else:
+                        for b in cfg.bins:
+                            if 'SR' in b.name:
+                                self.assertTrue(all(b.hash not in unit.hashes for unit in inputs.data_units))
+
     def test_policy_refuses_unsafe_selections(self):
         unsafe=['passNPhoEq1SelectionPromptTightIsoSR == 1',
                 '(passXValSR == 1) || (selCMet > 150)',
