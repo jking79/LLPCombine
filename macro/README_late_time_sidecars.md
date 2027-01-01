@@ -96,20 +96,23 @@ For example, a 2.75 manifest uses `json_latecut2p75/` and `_latecut2p75`.
 The BFI JSON basename is unchanged inside that threshold-specific directory.
 No YAML edits are required to select the alternate timing flags.
 
-To review the 2.75, 2.25, and 1.75 boundaries, create a separate sidecar
-directory for each. Every directory has its own `sidecar_manifest.json`:
+For a WPTS scan, read each skim once with `--late-cuts`. Each cut gets its own
+directory and `sidecar_manifest.json`. Pass the parent directory to
+`runWptsComparison.py --sidecar-root`. The scan uses stored flags at 2.5.
 
 ```bash
-python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p75 --late-cut 2.75
-python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut2p25 --late-cut 2.25
-python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_cut1p75 --late-cut 1.75
+python3 macro/makeLateTimeSidecars.py --input-list skim_files.txt --output-dir late_time_sidecars_masterMix --late-cuts 2.75 2.25 2.0 1.75 --resume --xrootd-timeout 120
 ```
+
+After the writers exit, repeat the command to resume each cut from its own
+manifest. Replace `--resume` with `--check-manifest` to check all four sets.
+For a single cut, `--late-cut` writes directly into `--output-dir`.
 
 Preview the corresponding workflow, then run the BFI stage for both searches:
 
 ```bash
-python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p75/sidecar_manifest.json --dry-run
-python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_cut2p75/sidecar_manifest.json --bfi-only
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_masterMix/late_time_sidecars_cut2p75/sidecar_manifest.json --dry-run
+python3 runLLPWorkflow.py -FullComboAdjAmp --sidecar-manifest late_time_sidecars_masterMix/late_time_sidecars_cut2p75/sidecar_manifest.json --bfi-only
 ```
 
 Use `--from-bfi` to continue that same threshold through BF, FitDiagnostics,

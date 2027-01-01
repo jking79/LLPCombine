@@ -7,6 +7,8 @@ explicit skim paths; wildcard expansion is intentionally left to the shell or
 an input-list file. Original skims are opened read-only and never copied.
 """
 
+from contextlib import ExitStack
+from dataclasses import dataclass
 import argparse
 import hashlib
 import json
@@ -16,7 +18,7 @@ import sys
 
 try:
     import awkward as ak  # noqa: F401
-    import numpy as np
+    import numpy as np  # noqa: F401
     import uproot
 except ImportError as exc:
     raise SystemExit("This script requires uproot, awkward, and numpy: %s" % exc)
@@ -78,6 +80,116 @@ def resume_manifest(path, settings, sources, schema):
     return saved
 
 
+@dataclass
+class SidecarSet:
+    cut: float
+    directory: str
+    schema: dict
+    manifest: dict
+
+    @property
+    def manifest_path(self):
+        return os.path.join(self.directory, "sidecar_manifest.json")
+
+    def record(self, source, path, entries):
+        self.manifest["inputs"].append({
+            "source": source, "sidecar": os.path.abspath(path), "entries": entries,
+        })
+        temporary = self.manifest_path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(self.manifest, handle, indent=2)
+            handle.write("\n")
+        os.replace(temporary, self.manifest_path)
+
+
+def cut_directory(root, cut):
+    # Match runWptsComparison.py, including the trailing decimal for 2.0.
+    token = "%.6g" % cut
+    if "." not in token and "e" not in token:
+        token += ".0"
+    return os.path.join(root, "late_time_sidecars_cut" + token.replace("-", "m").replace(".", "p"))
+
+
+def prepare_set(args, parser, paths, cut, directory):
+    if not args.check_manifest:
+        os.makedirs(directory, exist_ok=True)
+    manifest = {
+        "format_version": 1,
+        "tree_name": TREE_NAME,
+        "late_time_cut": cut,
+        "early_time_cut": -2.5,
+        "early_beam_halo_time_cut": -3.0,
+        "algorithm": "KUCMSAodSkimmer_Photons timing-region logic, post-skim port",
+        "diagnostic_candidate_branches": args.include_diagnostics,
+        "compressed_mixdel": True,
+        "inputs": [],
+    }
+    target = SidecarSet(cut, directory, output_schema(cut, args.include_diagnostics), manifest)
+    exists = os.path.exists(target.manifest_path)
+    if args.check_manifest or (args.resume and exists):
+        target.manifest = resume_manifest(target.manifest_path, manifest, paths, target.schema)
+        records = target.manifest["inputs"]
+        if args.check_manifest:
+            if len(records) != len(paths):
+                parser.error("incomplete manifest: %d of %d inputs" % (len(records), len(paths)))
+            print("Manifest OK: %d sidecars; %d total entries" %
+                  (len(records), sum(row["entries"] for row in records)))
+            for row in records:
+                if row["entries"] == 0:
+                    print("Empty:", row["source"])
+        else:
+            print("WPTS %g: reusing %d completed sidecars" % (cut, len(records)), flush=True)
+    elif exists and not args.overwrite:
+        parser.error("manifest exists: %s; use --resume, a fresh output directory, or --overwrite"
+                     % target.manifest_path)
+    return target
+
+
+def write_sidecars(source, targets, args):
+    outputs = [(target, os.path.join(target.directory, output_name(source, target.cut)))
+               for target in targets]
+    for target, path in outputs:
+        recovering = args.resume and os.path.isfile(target.manifest_path)
+        if os.path.exists(path) and not (args.overwrite or recovering):
+            raise FileExistsError("sidecar exists: %s (use --overwrite or a fresh output directory)" % path)
+    options = {}
+    if source.startswith("root://") and args.xrootd_timeout is not None:
+        options["timeout"] = args.xrootd_timeout
+    try:
+        with ExitStack() as stack:
+            root_file = stack.enter_context(open_uproot(source, **options))
+            if TREE_NAME not in root_file:
+                raise KeyError("%s has no %s tree" % (source, TREE_NAME))
+            tree = root_file[TREE_NAME]
+            missing = sorted(set(INPUT_BRANCHES) - set(tree.keys()))
+            if missing:
+                raise KeyError("%s is missing required branches: %s" % (source, ", ".join(missing)))
+            entries = int(tree.num_entries)
+            writers = []
+            for target, path in outputs:
+                output = stack.enter_context(uproot.recreate(path + ".tmp", compression=uproot.ZLIB(4)))
+                sidecar = output.mktree(TREE_NAME, target.schema,
+                                        title="Late-time reclassification sidecar; cut=%s" % target.cut)
+                writers.append((target, sidecar))
+            start = 0
+            for arrays in tree.iterate(expressions=INPUT_BRANCHES, step_size=args.step_size, library="ak"):
+                for target, sidecar in writers:
+                    columns = calculate(arrays, start, target.cut)
+                    sidecar.extend({name: columns[name] for name in target.schema})
+                start += len(arrays)
+            if start != entries:
+                raise RuntimeError("processed %d entries, expected %d" % (start, entries))
+        # Publish only closed files. A resume can rebuild a file left outside its manifest.
+        for target, path in outputs:
+            os.replace(path + ".tmp", path)
+            target.record(source, path, entries)
+            print("    wrote %s (%d entries)" % (path, entries), flush=True)
+    finally:
+        for _, path in outputs:
+            if os.path.exists(path + ".tmp"):
+                os.remove(path + ".tmp")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inputs", nargs="*", metavar="INPUT.root",
@@ -85,8 +197,11 @@ def main():
     parser.add_argument("--input-list", help="text file with one skim path per line")
     parser.add_argument("--output-dir", required=True,
                         help="directory for the small sidecars and manifest")
-    parser.add_argument("--late-cut", type=float, default=2.0,
+    timing = parser.add_mutually_exclusive_group()
+    timing.add_argument("--late-cut", type=float, default=2.0,
                         help="late photon WTimeSig boundary; default: 2.0")
+    timing.add_argument("--late-cuts", type=float, nargs="+", metavar="CUT",
+                        help="read each skim once and write one directory per cut under --output-dir")
     parser.add_argument("--step-size", default="100 MB",
                         help="Uproot chunk size; default: '100 MB'")
     parser.add_argument("--include-diagnostics", action="store_true",
@@ -102,94 +217,27 @@ def main():
                         help="replace sidecars already in the output directory")
     args = parser.parse_args()
 
-    if not (-2.5 < args.late_cut < 20):
-        parser.error("--late-cut must be finite and greater than -2.5")
+    cuts = args.late_cuts or [args.late_cut]
+    if any(not (-2.5 < cut < 20) for cut in cuts):
+        parser.error("each late cut must be finite and greater than -2.5 and less than 20")
+    if len({cut_prefix(cut) for cut in cuts}) != len(cuts):
+        parser.error("late cuts must have distinct output names")
     if args.xrootd_timeout is not None and args.xrootd_timeout <= 0:
         parser.error("--xrootd-timeout must be positive")
     paths = read_paths(args)
-    if not args.check_manifest:
-        os.makedirs(args.output_dir, exist_ok=True)
-    manifest_path = os.path.join(args.output_dir, "sidecar_manifest.json")
-    if os.path.exists(manifest_path) and not (args.check_manifest or args.resume or args.overwrite):
-        parser.error("manifest exists; use --resume, a fresh output directory, or --overwrite")
-
-    manifest = {
-        "format_version": 1,
-        "tree_name": TREE_NAME,
-        "late_time_cut": args.late_cut,
-        "early_time_cut": -2.5,
-        "early_beam_halo_time_cut": -3.0,
-        "algorithm": "KUCMSAodSkimmer_Photons timing-region logic, post-skim port",
-        "diagnostic_candidate_branches": args.include_diagnostics,
-        "compressed_mixdel": True,
-        "inputs": [],
-    }
-    branch_types = output_schema(args.late_cut, args.include_diagnostics)
+    targets = [prepare_set(args, parser, paths, cut,
+                           cut_directory(args.output_dir, cut) if args.late_cuts else args.output_dir)
+               for cut in cuts]
     if args.check_manifest:
-        saved = resume_manifest(manifest_path, manifest, paths, branch_types)
-        records = saved["inputs"]
-        if len(records) != len(paths):
-            parser.error("incomplete manifest: %d of %d inputs" % (len(records), len(paths)))
-        print("Manifest OK: %d sidecars; %d total entries" %
-              (len(records), sum(row["entries"] for row in records)))
-        for row in records:
-            if row["entries"] == 0:
-                print("Empty:", row["source"])
         return 0
-    if args.resume and os.path.exists(manifest_path):
-        manifest = resume_manifest(manifest_path, manifest, paths, branch_types)
-        print("Reusing %d completed sidecars" % len(manifest["inputs"]), flush=True)
-    done = len(manifest["inputs"])
-    for index, source in enumerate(paths[done:], done + 1):
-        out_path = os.path.join(args.output_dir, output_name(source, args.late_cut))
-        if os.path.exists(out_path) and not args.overwrite:
-            raise FileExistsError("sidecar exists: %s (use --overwrite or a fresh output directory)" % out_path)
-        temp_path = out_path + ".tmp"
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
-        print("[%d/%d] %s" % (index, len(paths), source), flush=True)
-        try:
-            options = {}
-            if source.startswith("root://") and args.xrootd_timeout is not None:
-                options["timeout"] = args.xrootd_timeout
-            with open_uproot(source, **options) as root_file:
-                if TREE_NAME not in root_file:
-                    raise KeyError("%s has no %s tree" % (source, TREE_NAME))
-                tree = root_file[TREE_NAME]
-                available = set(tree.keys())
-                missing = sorted(set(INPUT_BRANCHES) - available)
-                if missing:
-                    raise KeyError("%s is missing required branches: %s" %
-                                   (source, ", ".join(missing)))
-                entries = int(tree.num_entries)
-                with uproot.recreate(temp_path, compression=uproot.ZLIB(4)) as output:
-                    sidecar = output.mktree(TREE_NAME, branch_types,
-                                            title="Late-time reclassification sidecar; cut=%s" % args.late_cut)
-                    start = 0
-                    for arrays in tree.iterate(expressions=INPUT_BRANCHES,
-                                               step_size=args.step_size, library="ak"):
-                        columns = calculate(arrays, start, args.late_cut)
-                        keep = set(branch_types)
-                        sidecar.extend({name: values for name, values in columns.items() if name in keep})
-                        start += len(arrays)
-                    if start != entries:
-                        raise RuntimeError("processed %d entries, expected %d" % (start, entries))
-            os.replace(temp_path, out_path)
-        except Exception:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-            raise
-        record = {"source": source, "sidecar": os.path.abspath(out_path), "entries": entries}
-        manifest["inputs"].append(record)
-        # Keep a recoverable manifest if a later file fails.
-        temp_manifest = manifest_path + ".tmp"
-        with open(temp_manifest, "w", encoding="utf-8") as handle:
-            json.dump(manifest, handle, indent=2)
-            handle.write("\n")
-        os.replace(temp_manifest, manifest_path)
-        print("    wrote %s (%d entries)" % (out_path, entries), flush=True)
-
-    print("Wrote %d sidecar(s); manifest: %s" % (len(manifest["inputs"]), manifest_path))
+    for index, source in enumerate(paths):
+        pending = [target for target in targets if len(target.manifest["inputs"]) == index]
+        if pending:
+            print("[%d/%d] %s" % (index + 1, len(paths), source), flush=True)
+            write_sidecars(source, pending, args)
+    for target in targets:
+        print("Wrote %d sidecar(s); manifest: %s" %
+              (len(target.manifest["inputs"]), target.manifest_path))
     return 0
 
 
