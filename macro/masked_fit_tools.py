@@ -52,6 +52,22 @@ def fit_command(workspace, channels, targets, name, robust_hesse=False,
             *covariance_options(robust_hesse, shape_toys, seed)]
 
 
+def dropped_parameter_messages(log, fit_kind):
+    """Combine prints each fit's status after its Hessian diagnostics."""
+    pending = []
+    by_fit = {}
+    for line in log.splitlines():
+        if re.search(r'\bdropp(?:ed|ing)\b', line, re.I):
+            pending.append(line)
+        status = re.match(r'\s*Fit (B-only|S\+B),\s*status\s*=', line, re.I)
+        if status:
+            kind = 'fit_b' if status.group(1).lower() == 'b-only' else 'fit_s'
+            by_fit.setdefault(kind, []).extend(pending)
+            pending = []
+    # Keep the conservative check for older logs without fit status markers.
+    return by_fit.get(fit_kind, []) + pending
+
+
 def inspect_fit_output(path, targets, log_path, robust_hesse=False, *,
                        fit_kind='fit_b', require_masks=True, allow_zero_errors=False):
     """Validate saved covariance and target errors, including externally supplied Hesse.
@@ -69,7 +85,7 @@ def inspect_fit_output(path, targets, log_path, robust_hesse=False, *,
     result = {'quality_ok': False, 'issues': issues, 'parameters': {}, 'targets': {},
               'fit_kind': fit_kind, 'shape_folder': shape_folder}
     log = Path(log_path).read_text(errors='replace')
-    dropped = [line for line in log.splitlines() if re.search(r'\bdropp(?:ed|ing)\b', line, re.I)]
+    dropped = dropped_parameter_messages(log, fit_kind)
     result['dropped_parameter_messages'] = dropped
     if dropped:
         issues.append('parameters were dropped from the Hessian')

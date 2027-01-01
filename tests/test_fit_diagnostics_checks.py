@@ -119,6 +119,22 @@ class UnmaskedRootChecks(unittest.TestCase):
         self.log.write_text('Combine completed\n')
         self.path = self.point / 'fit.root'
 
+    def test_signal_strength_drop_only_flags_signal_fit(self):
+        self.save(b_quality=-1, s_quality=-1)
+        self.log.write_text(
+            ' Fit B-only, status = 0, numBadNLL = 0, covariance quality = -1\n'
+            '>> Parameter r does not have a valid stencil and will be dropped\n'
+            '>> Note: the following parameters were dropped as their ranges are too narrow:\n'
+            '     - r\n'
+            'Fit S+B, status = 0, numBadNLL = 0, covariance quality = -1\n'
+        )
+        report = runner.inspect_diagnostics(self.path, self.card, self.log, True)
+        self.assertTrue(report['fits']['fit_b']['quality_ok'])
+        self.assertEqual(report['fits']['fit_b']['dropped_parameter_messages'], [])
+        self.assertFalse(report['fits']['fit_s']['quality_ok'])
+        self.assertIn('parameters were dropped from the Hessian', report['fits']['fit_s']['issues'])
+        self.assertFalse(report['quality_ok'])
+
     def save(self, b_quality=3, s_quality=3, s_status=0, target_error=2.):
         R = self.R
         with R.TFile(str(self.path), 'RECREATE') as output:
