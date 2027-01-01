@@ -105,6 +105,26 @@ class PrimaryRunnerTests(unittest.TestCase):
             self.assertEqual(command[command.index(option) + 1], expected)
         self.assertTrue((self.point / 'fitDiagnostics_masked_all_validation.root').is_file())
 
+    def test_tolerance_override_is_recorded_and_checked_on_reuse(self):
+        with patch.object(runner, 'run_logged', side_effect=self.fake_combine), \
+             patch.object(runner, 'inspect_fit_output', return_value=inspection()):
+            self.assertEqual(self.run_main('--robust-hesse', '--minimizer-tolerance', '0.001'), 0)
+            self.assertEqual(self.run_main('--robust-hesse'), 1)
+        self.assertEqual(len(self.calls), 1)
+        command = self.calls[0][0]
+        option = '--cminDefaultMinimizerTolerance'
+        self.assertEqual(command.count(option), 1)
+        self.assertEqual(command[command.index(option) + 1], '0.001')
+        record = json.loads((self.point / 'fitDiagnostics_masked_all_validation.settings.json').read_text())
+        self.assertEqual(record['settings']['minimizer_tolerance'], 0.001)
+
+    def test_invalid_minimizer_tolerances_are_rejected(self):
+        for value in ('0', '-1', 'nan', 'inf'):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit) as error:
+                self.run_main('--minimizer-tolerance', value)
+            self.assertEqual(error.exception.code, 2)
+
     def test_failed_covariance_returns_failure_even_when_combine_exits_zero(self):
         bad = {'quality_ok': False, 'issues': ['parameters were dropped']}
         with patch.object(runner, 'run_logged', side_effect=self.fake_combine), \
@@ -152,13 +172,16 @@ class PrimaryRunnerTests(unittest.TestCase):
             point.mkdir(parents=True)
             (point / 'card.txt').write_text('shapes * control FAKE\nshapes * target FAKE\n')
             (point / runner.WORKSPACE_NAME).write_bytes(b'workspace')
-        args = [str(card_set), *self.args[1:], '--robust-hesse', '--check-abcd-bands']
+        args = [str(card_set), *self.args[1:], '--robust-hesse', '--check-abcd-bands',
+                '--minimizer-tolerance', '0.001']
         with contextlib.redirect_stdout(io.StringIO()), \
              patch.object(runner, 'run_logged', side_effect=self.fake_combine), \
              patch.object(runner, 'inspect_fit_output', return_value=inspection()), \
              patch('macro.masked_fit_tools.inspect_fit_output', return_value=inspection()):
             self.assertEqual(runner.main(args), 0)
         self.assertEqual(len(self.calls), 8)  # two production fits, six check fits
+        for command, _ in self.calls:
+            self.assertEqual(command[command.index('--cminDefaultMinimizerTolerance') + 1], '0.001')
         checks = [cwd for _, cwd in self.calls if 'band_stability_all_validation' in cwd.parts]
         self.assertEqual(len(checks), 6)
         self.assertTrue(all(runner.DEFAULT_BAND_POINT in cwd.parts for cwd in checks))

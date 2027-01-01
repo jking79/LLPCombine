@@ -21,20 +21,23 @@ BASE_FIT_OPTIONS = (
     '--saveOverallShapes',
 )
 FIT_OPTIONS = (*BASE_FIT_OPTIONS, '--skipSBFit')
-ROBUST_OPTIONS = (
-    '--cminDefaultMinimizerStrategy', '2',
-    '--cminDefaultMinimizerTolerance', '0.01', '--robustHesse', '1',
-)
+ROBUST_TOLERANCE = 0.01
 
 
 def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def covariance_options(robust_hesse=False, shape_toys=None, seed=None):
+def covariance_options(robust_hesse=False, shape_toys=None, seed=None, *, minimizer_tolerance=None):
     options = []
     if robust_hesse:
-        options.extend(ROBUST_OPTIONS)
+        options.extend(['--cminDefaultMinimizerStrategy', '2'])
+        if minimizer_tolerance is None:
+            minimizer_tolerance = ROBUST_TOLERANCE
+    if minimizer_tolerance is not None:
+        options.extend(['--cminDefaultMinimizerTolerance', str(minimizer_tolerance)])
+    if robust_hesse:
+        options.extend(['--robustHesse', '1'])
         options.extend(['-v', '1'])  # retain covariance/drop diagnostics in the log
     if shape_toys is not None:
         options.extend(['--numToysForShapes', str(shape_toys)])
@@ -44,12 +47,12 @@ def covariance_options(robust_hesse=False, shape_toys=None, seed=None):
 
 
 def fit_command(workspace, channels, targets, name, robust_hesse=False,
-                shape_toys=None, seed=None):
+                shape_toys=None, seed=None, *, minimizer_tolerance=None):
     target_set = set(targets)
     parameters = ','.join(f'mask_{ch}={int(ch in target_set)}' for ch in sorted(channels))
     return ['combine', *FIT_OPTIONS, '-d', str(workspace),
             '--setParameters', parameters, '-n', name,
-            *covariance_options(robust_hesse, shape_toys, seed)]
+            *covariance_options(robust_hesse, shape_toys, seed, minimizer_tolerance=minimizer_tolerance)]
 
 
 def dropped_parameter_messages(log, fit_kind):
@@ -285,7 +288,7 @@ def write_band_report(directory, report):
 
 def run_band_check(card, workspace, channels, targets, abcd_targets, mask, robust_hesse,
                    toy_counts, seeds, relative_tolerance, central_tolerance,
-                   run_logged, force=False, dry_run=False):
+                   run_logged, force=False, dry_run=False, *, minimizer_tolerance=None):
     directory = card.parent / f'band_stability_{mask}'
     provenance = {} if dry_run else {'card_sha256': sha256(card), 'workspace_sha256': sha256(workspace)}
     trials = []
@@ -296,7 +299,7 @@ def run_band_check(card, workspace, channels, targets, abcd_targets, mask, robus
             output = workdir / f'fitDiagnostics{name}.root'
             log = workdir / 'combine.log'
             command = fit_command(workspace.resolve(), channels, targets, name,
-                                  robust_hesse, count, seed)
+                                  robust_hesse, count, seed, minimizer_tolerance=minimizer_tolerance)
             print(f'  Band check: {count} resampling draws, seed {seed}', flush=True)
             if dry_run:
                 print(f'    (cd {workdir} && {shlex.join(command)})')

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shlex
 import subprocess
 import sys
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from macro.masked_fit_tools import (
-    FIT_OPTIONS, fit_command, inspect_fit_output, run_band_check, sha256, write_json,
+    FIT_OPTIONS, ROBUST_TOLERANCE, fit_command, inspect_fit_output, run_band_check, sha256, write_json,
 )
 from macro.abcd_profile import DEFAULT_CL, produce_profiles
 
@@ -184,7 +185,11 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--robust-hesse", action="store_true",
-        help="opt into strategy 2, minimizer tolerance 0.01 and --robustHesse 1",
+        help="opt into strategy 2 and --robustHesse 1",
+    )
+    parser.add_argument(
+        "--minimizer-tolerance", type=float,
+        help=f"override Combine minimizer tolerance (default with --robust-hesse: {ROBUST_TOLERANCE})",
     )
     parser.add_argument(
         "--num-toys-for-shapes", type=int,
@@ -229,6 +234,9 @@ def main(argv=None) -> int:
         parser.error('--profile-cl must be between zero and one')
     if args.num_toys_for_shapes is not None and args.num_toys_for_shapes <= 0:
         parser.error('--num-toys-for-shapes must be positive')
+    if args.minimizer_tolerance is not None and (
+            not math.isfinite(args.minimizer_tolerance) or args.minimizer_tolerance <= 0):
+        parser.error('--minimizer-tolerance must be finite and positive')
     if args.seed is not None and args.seed <= 0:
         parser.error('--seed must be positive')
     if args.check_abcd_bands:
@@ -274,7 +282,8 @@ def main(argv=None) -> int:
     print(f"Found {len(jobs)} datacard(s) under {input_dir}")
     print(f"Mask manifest: {manifest}")
     if args.robust_hesse:
-        print('Robust Hesse enabled: strategy 2; tolerance 0.01; no covariance-warning override')
+        tolerance = args.minimizer_tolerance or ROBUST_TOLERANCE
+        print(f'Robust Hesse enabled: strategy 2; tolerance {tolerance:g}; no covariance-warning override')
     if band_point:
         print(f'ABCD band check: {band_point.name}; counts {args.band_toys}; seeds {args.band_seeds}')
     if profile_point:
@@ -324,7 +333,10 @@ def main(argv=None) -> int:
             'seed': args.seed if args.seed is not None else 123456,
             'card_sha256': sha256(card), 'manifest_sha256': sha256(manifest),
         }
-        check_quality = args.robust_hesse or args.num_toys_for_shapes is not None or args.seed is not None
+        if args.minimizer_tolerance is not None:
+            settings['minimizer_tolerance'] = args.minimizer_tolerance
+        check_quality = (args.robust_hesse or args.minimizer_tolerance is not None
+                         or args.num_toys_for_shapes is not None or args.seed is not None)
         skip_production = not diagnostics_only and output.exists() and not args.force
 
         if skip_production:
@@ -357,7 +369,8 @@ def main(argv=None) -> int:
             "-o", workspace.name,
         ]
         combine_command = fit_command(workspace.name, channels, targets, f'_masked_{args.mask}',
-                                      args.robust_hesse, args.num_toys_for_shapes, args.seed)
+                                      args.robust_hesse, args.num_toys_for_shapes, args.seed,
+                                      minimizer_tolerance=args.minimizer_tolerance)
 
         print(f"Processing masked background fit for {card_dir.name}")
         if args.dry_run:
@@ -371,7 +384,8 @@ def main(argv=None) -> int:
                 run_band_check(card, workspace, channels, targets, abcd_targets, args.mask,
                                args.robust_hesse, args.band_toys, args.band_seeds,
                                args.band_relative_tolerance, args.band_central_tolerance,
-                               run_logged, force=args.force, dry_run=True)
+                               run_logged, force=args.force, dry_run=True,
+                               minimizer_tolerance=args.minimizer_tolerance)
             if do_profile:
                 profile_card(card_dir, card)
             continue
@@ -407,7 +421,8 @@ def main(argv=None) -> int:
             report = run_band_check(card, workspace, channels, targets, abcd_targets, args.mask,
                                     args.robust_hesse, args.band_toys, args.band_seeds,
                                     args.band_relative_tolerance, args.band_central_tolerance,
-                                    run_logged, force=args.force)
+                                    run_logged, force=args.force,
+                                    minimizer_tolerance=args.minimizer_tolerance)
             if report['status'] != 'stable_with_tested_samples':
                 summary = card_dir / f'band_stability_{args.mask}' / 'band_stability_summary.md'
                 failures.append((card_dir, summary, None, f"ABCD band check: {report['status']}"))
