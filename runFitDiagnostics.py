@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shlex
 import subprocess
 import sys
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 from macro.masked_fit_tools import (
-    BASE_FIT_OPTIONS, covariance_options, inspect_fit_output, sha256, write_json,
+    BASE_FIT_OPTIONS, ROBUST_TOLERANCE, covariance_options, inspect_fit_output, sha256, write_json,
 )
 
 
@@ -117,11 +118,20 @@ def main(argv=None) -> int:
         "--force", action="store_true", help="rerun points that already have the output ROOT file"
     )
     parser.add_argument('--robust-hesse', action='store_true',
-                        help='opt into strategy 2, tolerance 0.01 and --robustHesse 1')
+                        help='opt into strategy 2 and --robustHesse 1')
+    parser.add_argument('--minimizer-tolerance', type=float,
+                        help=f'override Combine minimizer tolerance (default with --robust-hesse: {ROBUST_TOLERANCE})')
+    parser.add_argument('--fallback-minimizer', action='append', default=[], metavar='ALGORITHM',
+                        help='Combine --cminFallbackAlgo specification, e.g. Minuit2,Migrad,1:0.001; repeat in order')
     parser.add_argument('--num-toys-for-shapes', type=int,
                         help='covariance resampling count (Combine default: 200)')
     parser.add_argument('--seed', type=int, help='Combine seed (default: 123456)')
     args = parser.parse_args(argv)
+    if args.minimizer_tolerance is not None and (
+            not math.isfinite(args.minimizer_tolerance) or args.minimizer_tolerance <= 0):
+        parser.error('--minimizer-tolerance must be finite and positive')
+    if any(not spec.strip() for spec in args.fallback_minimizer):
+        parser.error('--fallback-minimizer requires a nonempty algorithm specification')
     if args.num_toys_for_shapes is not None and args.num_toys_for_shapes <= 0:
         parser.error('--num-toys-for-shapes must be positive')
     if args.seed is not None and args.seed <= 0:
@@ -137,7 +147,12 @@ def main(argv=None) -> int:
     print(f"Found {len(jobs)} datacard(s) under {input_dir}")
     print('Checking both background-only and signal-plus-background fit outputs.')
     if args.robust_hesse:
-        print('Robust Hesse enabled: strategy 2; tolerance 0.01')
+        tolerance = args.minimizer_tolerance or ROBUST_TOLERANCE
+        print(f'Robust Hesse enabled: strategy 2; tolerance {tolerance:g}')
+    options = covariance_options(args.robust_hesse, args.num_toys_for_shapes, args.seed,
+                                 minimizer_tolerance=args.minimizer_tolerance)
+    for spec in args.fallback_minimizer:
+        options.extend(['--cminFallbackAlgo', spec])
     completed = 0
     skipped = 0
     failures: List[Tuple[Path, Path, Optional[int], str]] = []
@@ -152,10 +167,12 @@ def main(argv=None) -> int:
             'num_toys_for_shapes': args.num_toys_for_shapes or 200,
             'seed': args.seed if args.seed is not None else 123456,
         }
-        explicit_options = args.robust_hesse or args.num_toys_for_shapes is not None or args.seed is not None
+        if args.minimizer_tolerance is not None:
+            settings['minimizer_tolerance'] = args.minimizer_tolerance
+        if args.fallback_minimizer:
+            settings['fallback_minimizers'] = args.fallback_minimizer
         existing = output.exists() and not args.force
-        command = ['combine', *COMBINE_OPTIONS, '-d', card.name, '-n', '_yield',
-                   *covariance_options(args.robust_hesse, args.num_toys_for_shapes, args.seed)]
+        command = ['combine', *COMBINE_OPTIONS, '-d', card.name, '-n', '_yield', *options]
         if args.dry_run:
             if existing:
                 print(f'  Would verify existing {output}; use --force to apply new options/rerun')
@@ -176,7 +193,7 @@ def main(argv=None) -> int:
                     if (record.get('root_sha256') != sha256(output)
                             or not log.is_file() or record.get('log_sha256') != sha256(log)):
                         raise ValueError('existing ROOT/log files differ from their settings record; use --force')
-                elif explicit_options:
+                elif options:
                     raise ValueError('existing numerical settings are unrecorded; use --force to apply the requested options')
             else:
                 print(f'Running FitDiagnostics for {card_dir.name}')

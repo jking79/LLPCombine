@@ -57,6 +57,32 @@ class FitRunnerTests(unittest.TestCase):
         record = json.loads((self.point / 'fitDiagnostics_yield.settings.json').read_text())
         self.assertTrue(record['settings']['robust_hesse'])
 
+    def test_tolerance_and_fallbacks_are_recorded_and_checked_on_reuse(self):
+        fallback = 'Minuit2,Migrad,1:0.001'
+        args = ('--robust-hesse', '--minimizer-tolerance', '0.001', '--fallback-minimizer', fallback)
+        with patch.object(runner.subprocess, 'run', side_effect=self.fake_combine), \
+             patch.object(runner, 'inspect_diagnostics', return_value=good_checks()):
+            self.assertEqual(self.invoke(*args), 0)
+            self.assertEqual(self.invoke(*args), 0)
+            self.assertEqual(self.invoke(*args[:-2]), 1)
+            self.assertEqual(self.invoke('--robust-hesse', '--fallback-minimizer', fallback), 1)
+        self.assertEqual(len(self.calls), 1)
+        command = self.calls[0]
+        self.assertEqual(command.count('--cminDefaultMinimizerTolerance'), 1)
+        self.assertEqual(command[command.index('--cminDefaultMinimizerTolerance') + 1], '0.001')
+        self.assertEqual(command[command.index('--cminFallbackAlgo') + 1], fallback)
+        settings = json.loads((self.point / 'fitDiagnostics_yield.settings.json').read_text())['settings']
+        self.assertEqual(settings['minimizer_tolerance'], 0.001)
+        self.assertEqual(settings['fallback_minimizers'], [fallback])
+
+    def test_invalid_minimizer_options_are_rejected(self):
+        for args in [('--minimizer-tolerance', '0'), ('--minimizer-tolerance', 'nan'),
+                     ('--minimizer-tolerance', 'inf'), ('--fallback-minimizer', ' ')]:
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit) as error:
+                self.invoke(*args)
+            self.assertEqual(error.exception.code, 2)
+
     def test_zero_exit_with_failed_covariance_is_a_failure(self):
         checks = good_checks()
         checks['quality_ok'] = False
