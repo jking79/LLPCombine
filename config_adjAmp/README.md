@@ -24,13 +24,11 @@ Repeat with `run3` and `Run3Only`. After reviewing the BFI counts, replace
 produce the cards and fits. FullRegions also collects limits. The JSON filenames
 include the era, and the card and limit names also include the timing tag.
 
-With the current skims, Run 2 BigGuy FullRegions stops at card building.
-Ch8 bin 11 has Ch16, Ch17 and Ch15 counts of 10, 0 and 0, so the ABCD
-Asimov prediction is undefined. Run the Run 2 FullRegions BFI and audit for
-both searches, then use `--model LittleGuy` with `--from-bfi` to build the
-LittleGuy cards independently. Resolve the BigGuy binning or background
-model before producing Run 2 BigGuy limits. For Run 2 and Run 3 Validation,
-use the period-specific mask manifest and GoF settings below.
+Run 2 BigGuy uses four delayed-photon bins in both FullRegions and Validation.
+The split is at R_S = 0.29 and M_S = 2600 GeV. At WPTS 2.5 the FullRegions
+Ch15, Ch16 and Ch17 counts in bin 11 are 23, 72 and 5, respectively.
+The Ch6 beam-halo control in that bin is empty. Rebuild the BFI JSONs when
+changing the boundary, since the output names depend on the era and timing.
 
 For masks and validation GoF, use `--manifest config_adjAmp/Run2Only/closure_masks.json`
 or the corresponding Run3Only manifest. Set `--years Run2Only` or `--years Run3Only`
