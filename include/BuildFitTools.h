@@ -176,13 +176,19 @@ inline std::vector<std::string> BFTool::SplitString(const std::string& str,const
 				mn1 = SplitString(tok, "-")[1];
 			else if(tok.rfind("ct", 0) == 0)
 				ctau = NormalizeCtauToken(tok);
-			// N2ctau-300cm: value already in cm
+			// N2ctau-300cm and N2ctau-0p1cm are already in cm.
 			else if(tok.rfind("N2ctau-", 0) == 0){
 				std::string val = tok.substr(7);
-				if(val.size() > 2 && val.compare(val.size()-2, 2, "cm") == 0)
+				const bool in_cm = val.size() > 2 && val.compare(val.size()-2, 2, "cm") == 0;
+				if(in_cm)
 					val = val.substr(0, val.size()-2);
+				const auto decimal = val.find('p');
+				if(decimal != std::string::npos && in_cm && decimal > 0 && decimal + 1 < val.size())
+					val.erase(decimal, 1);
 				if(val.empty() || !std::all_of(val.begin(), val.end(), [](unsigned char c){ return std::isdigit(c); }))
 					throw std::invalid_argument("Could not parse ctau token: " + tok);
+				if(decimal != std::string::npos)
+					val.insert(decimal, "p");
 				ctau = val;
 			}
 		}

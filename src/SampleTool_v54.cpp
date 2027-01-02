@@ -34,7 +34,15 @@ SampleTool::SampleTool(){
                         pathPrefix+"gogoGZ_mGl-2500_mN2-2450_mN1-2350_ct0p1__SVHPM100_FullMini_v38__rjrskim.root",
                         pathPrefix+"gogoGZ_mGl-2500_mN2-2450_mN1-2350_ct0p5__SVHPM100_FullMini_v38__rjrskim.root",
                         pathPrefix+"gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p1__SVHPM100_FullMini_v38__rjrskim.root",
-                        pathPrefix+"gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p5__SVHPM100_FullMini_v38__rjrskim.root"};
+                        pathPrefix+"gogoGZ_mGl-2500_mN2-2450_mN1-2400_ct0p5__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p001__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p01__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct3p0__SVHPM100_FullMini_v38__rjrskim.root",
+                        // T5Zg lifetimes are already in cm. Use the 2022 samples for all periods.
+                        pathPrefix+"T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-0p1cm_2022__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-20cm_2022__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"T5Zg_mGo-1800_mN2-1750_mN1-1700_N2ctau-300cm_2022__SVHPM100_FullMini_v38__rjrskim.root",
+                        pathPrefix+"T5Zg_mGo-2300_mN2-1200_mN1-1000_N2ctau-300cm_2022__SVHPM100_FullMini_v38__rjrskim.root"};
 
 	MasterDict["gogoGZ10"] = {pathPrefix+"gogoGZ_mGl-2300_mN2-1300_mN1-1000_ct0p1__SVHPM100_FullMini_v38__rjrskim.root",
                           pathPrefix+"gogoGZ_mGl-2300_mN2-1600_mN1-1000_ct0p1__SVHPM100_FullMini_v38__rjrskim.root",
